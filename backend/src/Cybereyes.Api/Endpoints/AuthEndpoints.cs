@@ -61,11 +61,11 @@ public static class AuthEndpoints
         }
         if (result.Succeeded && user.TwoFactorEnabled)
         {
-            // Aparelho lembrado (2FA feito nele nos ultimos 30 dias): o Identity entra so com "pwd"; aqui vale como MFA.
+            // Aparelho lembrado (2FA feito nele dentro do prazo: celular 30 dias, computador 7): o Identity entra so com "pwd"; aqui vale como MFA.
             await signInManager.SignInWithClaimsAsync(user, request.RememberMe ?? false, [new Claim(CybereyesClaims.AuthMethods, CybereyesClaims.Mfa)]);
             user.LastLoginAt = time.GetUtcNow();
             await userManager.UpdateAsync(user);
-            await audit.LogAsync("login.success", "user", user.Id.ToString(), "Login com senha em aparelho lembrado (2FA nos ultimos 30 dias)",
+            await audit.LogAsync("login.success", "user", user.Id.ToString(), "Login com senha em aparelho lembrado (2FA feito nele dentro do prazo)",
                 user.UserName, ct);
             return TypedResults.Ok(new LoginResponse("ok"));
         }
@@ -79,7 +79,7 @@ public static class AuthEndpoints
         return Problems.Unauthorized("Usuario ou senha incorretos", ErrorCodes.InvalidCredentials);
     }
 
-    private static async Task<IResult> LoginTwoFactorAsync(TwoFactorRequest request, UserManager<AppUser> userManager,
+    private static async Task<IResult> LoginTwoFactorAsync(TwoFactorRequest request, HttpContext context, UserManager<AppUser> userManager,
         SignInManager<AppUser> signInManager, IAuditService audit, TimeProvider time, CancellationToken ct)
     {
         var user = await signInManager.GetTwoFactorAuthenticationUserAsync();
@@ -89,9 +89,15 @@ public static class AuthEndpoints
         }
 
         var rememberDevice = request.RememberDevice ?? false;
+        var lifespan = AuthSetup.RememberDeviceLifespan(request.Device);
+        if (rememberDevice)
+        {
+            // Lido pelo OnSigningIn do cookie do aparelho lembrado (AuthSetup): celular 30 dias, computador 7.
+            context.Items[AuthSetup.RememberDeviceLifespanItem] = lifespan;
+        }
         var result = await signInManager.TwoFactorAuthenticatorSignInAsync(NormalizeCode(request.Code), request.RememberMe ?? false, rememberClient: rememberDevice);
         return await CompleteTwoFactorAsync(result, user, userManager, audit, time,
-            rememberDevice ? "codigo do autenticador (aparelho lembrado por 30 dias)" : "codigo do autenticador", ct);
+            rememberDevice ? $"codigo do autenticador (aparelho lembrado por {lifespan.TotalDays:0} dias)" : "codigo do autenticador", ct);
     }
 
     private static async Task<IResult> LoginRecoveryAsync(RecoveryRequest request, UserManager<AppUser> userManager,

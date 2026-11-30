@@ -7,8 +7,12 @@ public sealed record LoginRequest(
     [property: Required, StringLength(256)] string Password,
     bool? RememberMe);
 
-/// <summary>RememberDevice: este aparelho nao pede o codigo de novo por <see cref="Infrastructure.AuthSetup.RememberDeviceLifespan"/>.</summary>
-public sealed record TwoFactorRequest([property: Required, StringLength(16)] string Code, bool? RememberMe, bool? RememberDevice = null);
+/// <summary>
+/// RememberDevice: este aparelho nao pede o codigo de novo por um prazo fixo. Device: "phone" (app do tecnico, 30 dias) ou
+/// "computer" (7 dias); sem ele, ou com outro valor, vale o prazo do computador (<see cref="Infrastructure.AuthSetup.RememberDeviceLifespan"/>).
+/// </summary>
+public sealed record TwoFactorRequest([property: Required, StringLength(16)] string Code, bool? RememberMe, bool? RememberDevice = null,
+    [property: StringLength(16)] string? Device = null);
 
 public sealed record RememberedDeviceResponse(bool Remembered, DateTimeOffset? ExpiresAt);
 

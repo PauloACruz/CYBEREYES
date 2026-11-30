@@ -22,6 +22,9 @@ import type {
   TwoFactorSetupDto,
 } from './types';
 
+/** Cache do "este aparelho esta dispensado do codigo?" (aba Mais do app e menu do usuario no console). */
+export const REMEMBERED_DEVICE_KEY = ['auth', '2fa-device'] as const;
+
 export const authApi = {
   login: (body: LoginRequest) => api.post<LoginResponse>('/api/auth/login', body),
   loginTwoFactor: (body: LoginTwoFactorRequest) => api.post<StatusOkResponse>('/api/auth/login/2fa', body),

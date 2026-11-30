@@ -12,7 +12,7 @@ namespace Cybereyes.Api.Endpoints;
 
 /// <summary>
 /// Entrada por biometria do celular (passkeys do Identity, WebAuthn). A biometria substitui a senha; o codigo do autenticador
-/// continua sendo pedido quando o aparelho nao passou pelo 2FA nos ultimos 30 dias (ADR-027).
+/// continua sendo pedido quando o aparelho nao passou pelo 2FA dentro do prazo (celular 30 dias, computador 7; ADR-027).
 /// </summary>
 public static class PasskeyEndpoints
 {
@@ -198,7 +198,7 @@ public static class PasskeyEndpoints
             user.LastLoginAt = time.GetUtcNow();
             await userManager.UpdateAsync(user);
             await audit.LogAsync("login.success", "user", user.Id.ToString(),
-                $"Login com biometria ({assertion.Passkey.Name}) em aparelho lembrado (2FA nos ultimos 30 dias)", user.UserName, ct);
+                $"Login com biometria ({assertion.Passkey.Name}) em aparelho lembrado (2FA feito nele dentro do prazo)", user.UserName, ct);
             return TypedResults.Ok(new LoginResponse("ok"));
         }
 

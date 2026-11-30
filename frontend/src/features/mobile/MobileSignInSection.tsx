@@ -3,7 +3,7 @@ import { ActionIcon, Anchor, Box, Group, Stack, Switch, Text } from '@mantine/co
 import { notifications } from '@mantine/notifications';
 import { IconDeviceMobile, IconFingerprint, IconShieldLock, IconTrash } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { authApi } from '../../api/auth';
+import { authApi, REMEMBERED_DEVICE_KEY } from '../../api/auth';
 import { ApiError } from '../../api/client';
 import type { PasskeyDto } from '../../api/types';
 import { confirmAction, notifySuccess } from '../../lib/feedback';
@@ -19,7 +19,6 @@ import { MobileSection } from './MobilePage';
 import { MOBILE_CARD } from './mobileStyles';
 
 const PASSKEYS_KEY = ['auth', 'passkeys'] as const;
-const DEVICE_KEY = ['auth', '2fa-device'] as const;
 const DIVIDER = { borderTop: '1px solid var(--ce-border-subtle)' } as const;
 
 interface LineProps {
@@ -58,7 +57,7 @@ export function MobileSignInSection() {
   const queryClient = useQueryClient();
   const [available, setAvailable] = useState<boolean | null>(null);
   const passkeys = useQuery({ queryKey: PASSKEYS_KEY, queryFn: authApi.passkeys });
-  const device = useQuery({ queryKey: DEVICE_KEY, queryFn: authApi.rememberedDevice });
+  const device = useQuery({ queryKey: REMEMBERED_DEVICE_KEY, queryFn: authApi.rememberedDevice });
   const [localId, setLocalId] = useState(devicePasskeyId);
 
   useEffect(() => {
@@ -107,7 +106,7 @@ export function MobileSignInSection() {
   const forget = useMutation({
     mutationFn: authApi.forgetDevice,
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: DEVICE_KEY });
+      await queryClient.invalidateQueries({ queryKey: REMEMBERED_DEVICE_KEY });
       notifySuccess('O próximo login neste celular vai pedir o código do autenticador.');
     },
   });

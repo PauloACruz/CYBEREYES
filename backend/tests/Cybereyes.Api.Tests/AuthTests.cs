@@ -52,7 +52,7 @@ public sealed class AuthTests(ApiFixture fixture)
         var phone = fixture.NewClient();
         var first = await phone.PostAsJsonAsync("/api/auth/login", credentials);
         Assert.Equal("requires2fa", (await first.Content.ReadFromJsonAsync<ApiFixture.StatusBody>())!.Status);
-        var verify = await phone.PostAsJsonAsync("/api/auth/login/2fa", new { code = fixture.CurrentCode("lembrado"), rememberDevice = true });
+        var verify = await phone.PostAsJsonAsync("/api/auth/login/2fa", new { code = fixture.CurrentCode("lembrado"), rememberDevice = true, device = "phone" });
         Assert.Equal(HttpStatusCode.OK, verify.StatusCode);
         var device = await phone.GetFromJsonAsync<JsonElement>("/api/auth/2fa/device");
         Assert.True(device.GetProperty("remembered").GetBoolean());
@@ -74,6 +74,39 @@ public sealed class AuthTests(ApiFixture fixture)
         await phone.PostAsync("/api/auth/logout", null);
         var forgotten = await phone.PostAsJsonAsync("/api/auth/login", credentials);
         Assert.Equal("requires2fa", (await forgotten.Content.ReadFromJsonAsync<ApiFixture.StatusBody>())!.Status);
+    }
+
+    [Fact]
+    public async Task RememberedComputer_SkipsTheCodeForOneWeek()
+    {
+        var admin = await fixture.AdminClientAsync();
+        var roles = await admin.GetFromJsonAsync<List<RoleBody>>("/api/roles");
+        await fixture.CreateUserAsync(admin, "lembrado-pc", "senha-do-lembrado-pc-1", roles!.Single(r => r.Name == "Tecnico").Id);
+        await fixture.SignedInClientAsync("lembrado-pc", "senha-do-lembrado-pc-1");
+        var credentials = new { username = "lembrado-pc", password = "senha-do-lembrado-pc-1" };
+
+        // O console do computador manda "computer"; sem o campo tambem vale o prazo menor.
+        foreach (object? device in new object?[] { "computer", null })
+        {
+            var computer = fixture.NewClient();
+            var first = await computer.PostAsJsonAsync("/api/auth/login", credentials);
+            Assert.Equal("requires2fa", (await first.Content.ReadFromJsonAsync<ApiFixture.StatusBody>())!.Status);
+            var verify = await computer.PostAsJsonAsync("/api/auth/login/2fa",
+                new { code = fixture.CurrentCode("lembrado-pc"), rememberDevice = true, device });
+            Assert.Equal(HttpStatusCode.OK, verify.StatusCode);
+
+            var cookie = verify.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("cybereyes.2fa-aparelho=", StringComparison.Ordinal));
+            var cookieExpires = DateTimeOffset.Parse(cookie.Split(';').Select(p => p.Trim())
+                .Single(p => p.StartsWith("expires=", StringComparison.OrdinalIgnoreCase))["expires=".Length..], System.Globalization.CultureInfo.InvariantCulture);
+            Assert.InRange(cookieExpires, DateTimeOffset.UtcNow.AddDays(6.9), DateTimeOffset.UtcNow.AddDays(7.1));
+            var state = await computer.GetFromJsonAsync<JsonElement>("/api/auth/2fa/device");
+            Assert.True(state.GetProperty("remembered").GetBoolean());
+            Assert.InRange(state.GetProperty("expiresAt").GetDateTimeOffset(), DateTimeOffset.UtcNow.AddDays(6.9), DateTimeOffset.UtcNow.AddDays(7.1));
+
+            await computer.PostAsync("/api/auth/logout", null);
+            var again = await computer.PostAsJsonAsync("/api/auth/login", credentials);
+            Assert.Equal("ok", (await again.Content.ReadFromJsonAsync<ApiFixture.StatusBody>())!.Status);
+        }
     }
 
     [Fact]

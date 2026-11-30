@@ -37,7 +37,7 @@ Validacao (400) inclui `errors: { "campo": ["mensagem"] }`.
 | Metodo | Rota | Corpo | Resposta |
 |---|---|---|---|
 | POST | `/api/auth/login` | `{ username, password, rememberMe? }` | 200 `{ status: "ok" \| "requires2fa" \| "requires2faSetup" }` |
-| POST | `/api/auth/login/2fa` | `{ code, rememberMe?, rememberDevice? }` | 200 `{ status: "ok" }` |
+| POST | `/api/auth/login/2fa` | `{ code, rememberMe?, rememberDevice?, device? }` | 200 `{ status: "ok" }` |
 | POST | `/api/auth/login/recovery` | `{ recoveryCode }` | 200 `{ status: "ok" }` |
 | GET | `/api/auth/2fa/setup` | | 200 `{ sharedKey, otpauthUri }` |
 | POST | `/api/auth/2fa/enable` | `{ code }` | 200 `{ status: "ok", recoveryCodes: string[] }` |
@@ -49,8 +49,9 @@ Validacao (400) inclui `errors: { "campo": ["mensagem"] }`.
 
 No login, `username` aceita tambem o e-mail do usuario (o e-mail e unico por conta).
 
-**Aparelho lembrado (30 dias)**: com `rememberDevice: true` no `POST /api/auth/login/2fa`, o navegador recebe o cookie
-`cybereyes.2fa-aparelho` (prazo fixo de 30 dias, preso ao carimbo de seguranca da conta). Nesse aparelho, `POST /api/auth/login`
+**Aparelho lembrado (celular 30 dias, computador 7)**: com `rememberDevice: true` no `POST /api/auth/login/2fa`, o navegador
+recebe o cookie `cybereyes.2fa-aparelho` (prazo fixo, preso ao carimbo de seguranca da conta). O prazo vem de `device`:
+`"phone"` (app do tecnico) da 30 dias; `"computer"`, ausente ou outro valor da 7 dias. Nesse aparelho, `POST /api/auth/login`
 (ou a entrada por biometria) responde `ok` direto, com a sessao ja valendo como MFA. `GET /api/auth/2fa/device` diz se o aparelho
 atual esta lembrado e ate quando; `DELETE` volta a pedir o codigo nele. Trocar a senha ou o administrador redefinir o 2FA
 invalida todos os aparelhos lembrados. Decisao em `docs/adrs/ADR-027-biometria-e-2fa-mensal-no-app.md`.
@@ -72,7 +73,7 @@ invalida todos os aparelhos lembrados. Decisao em `docs/adrs/ADR-027-biometria-e
 - Opcoes: autenticador do proprio aparelho (`platform`), verificacao do usuario obrigatoria e credencial guardada no aparelho
   (entrada sem digitar o usuario). RP ID = host de `App:PublicUrl`; a origem do navegador tem de ser a de `App:PublicUrl`.
 - O desafio vale uma vez e fica num cookie temporario; responder sem pedir as opcoes antes da 400 (cadastro) ou 401 (entrada).
-- Entrada: a biometria substitui a senha. Aparelho lembrado nos ultimos 30 dias: `ok`. Senao `requires2fa` e o fluxo segue em
+- Entrada: a biometria substitui a senha. Aparelho lembrado dentro do prazo: `ok`. Senao `requires2fa` e o fluxo segue em
   `POST /api/auth/login/2fa`. Usuario inativo ou credencial desconhecida: 401 `INVALID_CREDENTIALS`; conta bloqueada: 403
   `LOCKED_OUT`; senha desativada pela politica de SSO: 403; conta sem 2FA configurado: 401 (configurar exige a senha).
 - Limite de 10 aparelhos por conta (409). `POST /api/users/{id}/reset-2fa` remove todas as biometrias da conta.

@@ -134,7 +134,7 @@ describe('entrada por biometria', () => {
     await user.keyboard('123456');
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/app/agentes'));
-    expect(bodyOf(fetchMock, 'POST', '/api/auth/login/2fa')).toEqual({ code: '123456', rememberMe: false, rememberDevice: true });
+    expect(bodyOf(fetchMock, 'POST', '/api/auth/login/2fa')).toEqual({ code: '123456', rememberMe: false, rememberDevice: true, device: 'phone' });
   });
 
   it('sem biometria cadastrada neste aparelho o login não oferece a opção', async () => {
@@ -147,12 +147,78 @@ describe('entrada por biometria', () => {
     expect(screen.queryByRole('button', { name: /Entrar com biometria/ })).not.toBeInTheDocument();
   });
 
-  it('no computador o código continua sendo pedido a cada entrada', async () => {
-    mockFetch({ 'GET /api/auth/me': () => problem(401, 'UNAUTHORIZED', 'Não autenticado') });
-    renderApp('/login/2fa');
+  it('no computador o código fica dispensado por 7 dias quando a pessoa pede para manter conectado', async () => {
+    let logged = false;
+    const fetchMock = mockFetch({
+      'GET /api/auth/me': () => (logged ? json(makeMe({ permissions: ['agents.view'] })) : problem(401, 'UNAUTHORIZED', 'Não autenticado')),
+      'POST /api/auth/login': () => json({ status: 'requires2fa' }),
+      'POST /api/auth/login/2fa': () => {
+        logged = true;
+        return json({ status: 'ok' });
+      },
+      'GET /api/dashboard/overview': () => json({ from: '2026-10-08', to: '2026-10-14', agents: null, tickets: null, checks: null }),
+    });
+    const { router } = renderApp('/login');
+    const user = userEvent.setup();
 
-    expect(await screen.findByText('Verificação em duas etapas')).toBeInTheDocument();
-    expect(screen.queryByRole('checkbox', { name: /30 dias/ })).not.toBeInTheDocument();
+    await user.type(await screen.findByLabelText(/Usuário ou e-mail/), 'tecnico');
+    await user.type(screen.getByLabelText(/Senha/), 'senha-do-tecnico');
+    await user.click(screen.getByRole('checkbox', { name: 'Manter conectado neste dispositivo' }));
+    await user.click(screen.getByRole('button', { name: 'Entrar' }));
+
+    const remember = await screen.findByRole('checkbox', { name: 'Não pedir o código neste computador por 7 dias' });
+    expect(remember).toBeChecked();
+    expect(screen.queryByRole('checkbox', { name: /celular/ })).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText('Código de verificação').querySelector('input')!);
+    await user.keyboard('123456');
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    expect(bodyOf(fetchMock, 'POST', '/api/auth/login/2fa')).toEqual({ code: '123456', rememberMe: true, rememberDevice: true, device: 'computer' });
+  });
+
+  it('no computador, sem manter conectado, a opção vem desmarcada e o código segue pedido', async () => {
+    const fetchMock = mockFetch({
+      'GET /api/auth/me': () => problem(401, 'UNAUTHORIZED', 'Não autenticado'),
+      'POST /api/auth/login/2fa': () => problem(401, 'INVALID_CODE', 'Codigo invalido'),
+    });
+    renderApp('/login/2fa');
+    const user = userEvent.setup();
+
+    const remember = await screen.findByRole('checkbox', { name: 'Não pedir o código neste computador por 7 dias' });
+    expect(remember).not.toBeChecked();
+    await user.click(screen.getByLabelText('Código de verificação').querySelector('input')!);
+    await user.keyboard('654321');
+
+    await waitFor(() =>
+      expect(bodyOf(fetchMock, 'POST', '/api/auth/login/2fa')).toEqual({ code: '654321', rememberMe: false, rememberDevice: false, device: 'computer' }),
+    );
+  });
+
+  it('o menu do usuário no console mostra até quando o computador dispensa o código e permite pedir de novo', async () => {
+    let remembered = true;
+    const fetchMock = mockFetch({
+      'GET /api/auth/me': () => json(makeMe()),
+      'GET /api/dashboard/overview': () => json({ from: '2026-10-08', to: '2026-10-14', agents: null, tickets: null, checks: null }),
+      'GET /api/auth/2fa/device': () => json(remembered ? { remembered: true, expiresAt: '2026-12-07T12:00:00Z' } : { remembered: false, expiresAt: null }),
+      'DELETE /api/auth/2fa/device': () => {
+        remembered = false;
+        return new Response(null, { status: 204 });
+      },
+    });
+    renderApp('/');
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Menu do usuário' }));
+    // O item chega depois da consulta e o menu se reposiciona; no jsdom o Popover se esconde nisso (hideDetached).
+    const item = await screen.findByRole('menuitem', { name: /Pedir o código de novo/, hidden: true });
+    expect(item).toHaveTextContent('Dispensado neste computador até 07/12/2026');
+    await user.click(item);
+
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(true));
+    expect(await screen.findByText('O próximo login neste computador vai pedir o código do autenticador.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Menu do usuário' }));
+    expect(await screen.findByRole('menuitem', { name: 'Trocar senha', hidden: true })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('menuitem', { name: /Pedir o código de novo/, hidden: true })).not.toBeInTheDocument());
   });
 
   it('a aba Mais ativa a biometria do celular e mostra até quando o código fica dispensado', async () => {

@@ -42,6 +42,7 @@ import { AppFooter } from './AppFooter';
 import { BrandToggle } from './BrandToggle';
 import { ChangePasswordModal } from './ChangePasswordModal';
 import { SideNav } from './SideNav';
+import { RememberedComputerMenuItem } from '../../features/auth/RememberedComputerMenuItem';
 import { setPrefersConsole } from '../../features/mobile/mobileMode';
 import { NotificationsModal } from '../../features/notifications/NotificationsModal';
 import { forgetPushOnLogout } from '../../features/notifications/pushClient';
@@ -132,7 +133,7 @@ export function AppLayout() {
                   {colorScheme === 'dark' ? <IconSun size={18} /> : <IconMoon size={18} />}
                 </ActionIcon>
               </Tooltip>
-              <Menu position="bottom-end" width={220} shadow="md">
+              <Menu position="bottom-end" width={240} shadow="md">
                 <Menu.Target>
                   <UnstyledButton aria-label="Menu do usuário">
                     <Group gap={8} wrap="nowrap">
@@ -165,6 +166,7 @@ export function AppLayout() {
                   <Menu.Item leftSection={<IconKey size={16} />} onClick={passwordModal.open}>
                     Trocar senha
                   </Menu.Item>
+                  <RememberedComputerMenuItem />
                   <Menu.Divider />
                   <Menu.Item color="red" leftSection={<IconLogout size={16} />} onClick={() => logout.mutate()}>
                     Sair
