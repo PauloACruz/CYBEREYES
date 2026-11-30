@@ -953,7 +953,8 @@ export type AlertType =
   | 'snmp_sensor'
   | 'snmp_trap'
   | 'webapp_down'
-  | 'webapp_ssl';
+  | 'webapp_ssl'
+  | 'config_policy';
 export type AlertStatusFilter = 'active' | 'resolved' | 'all';
 
 export interface AlertDto {
@@ -3457,14 +3458,67 @@ export type ConfigSettingType =
   | 'timezone'
   | 'shortcut'
   | 'registry'
-  | 'browser';
+  | 'browser'
+  | 'networkdrive'
+  | 'printer'
+  | 'browseritems'
+  | 'regional'
+  | 'windowsfeatures'
+  | 'desktopicons'
+  | 'supportaccount'
+  | 'localadmins'
+  | 'builtinaccounts'
+  | 'microsoftaccount'
+  | 'logonscreen'
+  | 'uac'
+  | 'screensaver'
+  | 'defenderadvanced'
+  | 'smartscreen'
+  | 'officemacros'
+  | 'blockedapps'
+  | 'powershellv2';
 
 export type ConfigPolicyTarget = 'all' | 'selection';
 export type ConfigMachineType = 'all' | 'workstation' | 'server';
+/** Aplicar ou so auditar (mostra quem esta fora do padrao sem mudar a maquina). */
+export type ConfigPolicyMode = 'enforce' | 'audit';
+export type ConfigOsFilter = 'all' | 'windows10' | 'windows11' | 'server';
+export type ConfigChassis = 'all' | 'laptop' | 'desktop';
 /** Situacao de uma configuracao numa maquina. */
-export type ConfigItemStatus = 'ok' | 'applied' | 'removed' | 'error' | 'unsupported' | 'pending' | 'overridden';
+export type ConfigItemStatus =
+  | 'ok'
+  | 'applied'
+  | 'removed'
+  | 'error'
+  | 'unsupported'
+  | 'pending'
+  | 'overridden'
+  | 'noncompliant'
+  | 'notapplicable'
+  | 'waiting';
 /** Situacao geral da maquina. */
-export type ConfigMachineStatus = 'ok' | 'partial' | 'error' | 'pending' | 'none' | 'unsupported';
+export type ConfigMachineStatus = 'ok' | 'partial' | 'error' | 'pending' | 'none' | 'unsupported' | 'noncompliant' | 'excepted';
+
+export interface ConfigUserFilter {
+  mode: 'all' | 'include' | 'exclude';
+  accounts: string[];
+  excludeAdmins: boolean;
+}
+
+/** Janela para aplicar mudancas: dias (domingo = 0) e horario HH:mm. */
+export interface ConfigWindow {
+  days: number[];
+  start: string;
+  end: string;
+}
+
+export interface ConfigExceptionDto {
+  agentId: number;
+  hostname: string;
+  until: string | null;
+  reason: string | null;
+  active: boolean;
+}
 
 export interface ConfigSettingDto {
   id: string;
@@ -3487,21 +3541,30 @@ export interface ConfigMachineCounts {
   error: number;
   offline: number;
   unsupported: number;
+  noncompliant: number;
+  excepted: number;
 }
 
 export interface ConfigPolicySummary {
   id: number;
-  clientId: number;
+  /** Nulo = politica global (todos os clientes). */
+  clientId: number | null;
   clientName: string;
   name: string;
   description: string;
   enabled: boolean;
+  mode: ConfigPolicyMode;
   priority: number;
   target: ConfigPolicyTarget;
   machineType: ConfigMachineType;
+  osFilter: ConfigOsFilter;
+  chassis: ConfigChassis;
   siteCount: number;
   agentCount: number;
-  excludedCount: number;
+  exceptionCount: number;
+  hasWindow: boolean;
+  hasUserFilter: boolean;
+  alertOnFailure: boolean;
   settingTypes: ConfigSettingType[];
   machines: ConfigMachineCounts;
   updatedAt: string;
@@ -3510,17 +3573,23 @@ export interface ConfigPolicySummary {
 
 export interface ConfigPolicyDetail {
   id: number;
-  clientId: number;
+  clientId: number | null;
   clientName: string;
   name: string;
   description: string;
   enabled: boolean;
+  mode: ConfigPolicyMode;
   priority: number;
   target: ConfigPolicyTarget;
   machineType: ConfigMachineType;
+  osFilter: ConfigOsFilter;
+  chassis: ConfigChassis;
   siteIds: number[];
   agentIds: number[];
-  excludedAgentIds: number[];
+  exceptions: ConfigExceptionDto[];
+  userFilter: Partial<ConfigUserFilter>;
+  window: ConfigWindow | null;
+  alertOnFailure: boolean;
   settings: ConfigSettingDto[];
   files: ConfigFileDto[];
   revision: number;
@@ -3530,22 +3599,28 @@ export interface ConfigPolicyDetail {
 }
 
 export interface SaveConfigPolicyRequest {
-  clientId: number;
+  clientId: number | null;
   name: string;
   description: string;
   enabled: boolean;
+  mode: ConfigPolicyMode;
   priority: number;
   target: ConfigPolicyTarget;
   machineType: ConfigMachineType;
+  osFilter: ConfigOsFilter;
+  chassis: ConfigChassis;
   siteIds: number[];
   agentIds: number[];
-  excludedAgentIds: number[];
+  exceptions: { agentId: number; until: string | null; reason: string | null }[];
+  userFilter: ConfigUserFilter;
+  window: ConfigWindow | null;
+  alertOnFailure: boolean;
   settings: { id?: string; type: ConfigSettingType; config: Record<string, unknown> }[];
 }
 
 export interface ConfigPolicyOptions {
   sites: { id: number; name: string }[];
-  agents: { id: number; hostname: string; siteId: number; siteName: string; plat: string; monitoringType: string; online: boolean }[];
+  agents: { id: number; hostname: string; siteId: number; siteName: string; clientName: string; plat: string; monitoringType: string; online: boolean }[];
 }
 
 export interface ConfigMachineSetting {
@@ -3560,6 +3635,8 @@ export interface ConfigMachineSetting {
 export interface ConfigMachine {
   agentId: number;
   hostname: string;
+  clientId: number;
+  clientName: string;
   siteId: number;
   siteName: string;
   monitoringType: string;
@@ -3569,5 +3646,24 @@ export interface ConfigMachine {
   lastAppliedAt: string | null;
   lastAttemptAt: string | null;
   error: string | null;
+  /** Exceção vigente (maquina fora da politica ate a data), com o motivo. */
+  exception: string | null;
   settings: ConfigMachineSetting[];
+}
+
+export interface ConfigClientCompliance {
+  clientId: number;
+  clientName: string;
+  total: number;
+  ok: number;
+  noncompliant: number;
+  partial: number;
+  error: number;
+  pending: number;
+  offline: number;
+}
+
+export interface ConfigCompliance {
+  clients: ConfigClientCompliance[];
+  machines: ConfigMachine[];
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Anchor, Badge, Button, Group, Paper, Select, Table, Text, Tooltip } from '@mantine/core';
+import { Anchor, Badge, Button, Group, Paper, Select, Stack, Table, Text, Tooltip } from '@mantine/core';
 import { IconPlus } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
@@ -15,16 +15,19 @@ import { EmptyRow, LoadError, LoadingRows } from '../../../components/TableState
 import { PolicyEnabledBadge } from '../PoliciesPage';
 import { PoliciesNav } from '../PoliciesNav';
 import { settingInfo } from './configCatalog';
+import { ModeBadge } from './ModeBadge';
 
 const COLUMNS = 6;
 
 function targetText(p: ConfigPolicySummary): string {
   const kind = p.machineType === 'workstation' ? ' (estações)' : p.machineType === 'server' ? ' (servidores)' : '';
   const parts =
-    p.target === 'all'
+    p.clientId === null
+      ? ['Todos os clientes']
+      : p.target === 'all'
       ? ['Todas as máquinas']
       : [p.siteCount ? `${p.siteCount} setor(es)` : null, p.agentCount ? `${p.agentCount} máquina(s)` : null].filter(Boolean);
-  const except = p.excludedCount ? `, exceto ${p.excludedCount}` : '';
+  const except = p.exceptionCount ? `, ${p.exceptionCount} exceção(ões)` : '';
   return `${parts.join(' e ')}${kind}${except}`;
 }
 
@@ -62,6 +65,16 @@ function MachinesCell({ p }: { p: ConfigPolicySummary }) {
       {m.error > 0 && (
         <Badge color="red" variant="light">
           {m.error} com erro
+        </Badge>
+      )}
+      {m.noncompliant > 0 && (
+        <Badge color="orange" variant="light">
+          {m.noncompliant} fora do padrão
+        </Badge>
+      )}
+      {m.excepted > 0 && (
+        <Badge color="gray" variant="light">
+          {m.excepted} em exceção
         </Badge>
       )}
       {m.unsupported > 0 && (
@@ -118,7 +131,7 @@ export function ConfigPoliciesPage() {
               <Table.Tr>
                 <Table.Th>Política</Table.Th>
                 <Table.Th>Cliente</Table.Th>
-                <Table.Th w={110}>Situação</Table.Th>
+                <Table.Th w={130}>Situação</Table.Th>
                 <Table.Th>Onde</Table.Th>
                 <Table.Th>Configurações</Table.Th>
                 <Table.Th>Máquinas</Table.Th>
@@ -144,7 +157,10 @@ export function ConfigPoliciesPage() {
                     <Text size="sm">{p.clientName}</Text>
                   </Table.Td>
                   <Table.Td>
-                    <PolicyEnabledBadge enabled={p.enabled} />
+                    <Stack gap={4} align="flex-start">
+                      <PolicyEnabledBadge enabled={p.enabled} />
+                      <ModeBadge mode={p.mode} />
+                    </Stack>
                   </Table.Td>
                   <Table.Td>
                     <Text size="sm">{targetText(p)}</Text>

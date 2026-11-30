@@ -3,7 +3,9 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Cybereyes.Api.Inventory;
 using Cybereyes.Api.Rmm.Actions;
+using Cybereyes.Api.Rmm.Monitoring;
 using Cybereyes.Api.Rmm.Nats;
 using Cybereyes.Core.Persistence;
 using Cybereyes.Core.Rmm;
@@ -73,7 +75,7 @@ public sealed partial class ConfigPolicyReconciler(IServiceScopeFactory scopes, 
         await using (var scope = scopes.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<CybereyesDbContext>();
-            var planner = await ConfigPlanner.LoadAsync(db, config, null, ct);
+            var planner = await ConfigPlanner.LoadAsync(db, config, null, ct, time);
             var now = time.GetUtcNow();
             due = [];
             var idle = new List<int>();
@@ -183,11 +185,8 @@ public sealed partial class ConfigPolicyReconciler(IServiceScopeFactory scopes, 
             return;
         }
 
-        var payload = new JsonObject
-        {
-            ["apply"] = new JsonArray(plan.Apply.Select(a => (JsonNode)a.DeepClone()).ToArray()),
-            ["remove"] = new JsonArray(plan.Remove.Select(a => (JsonNode)a.DeepClone()).ToArray()),
-        };
+        var vault = scope.ServiceProvider.GetRequiredService<Vault>();
+        var (payload, envVars) = Payload(plan, await AppliedKeysAsync(db, plan.Agent.Id, ct), vault);
         var code = ScriptBody.Value.Replace("__ENTRADA__", Convert.ToBase64String(Encoding.UTF8.GetBytes(payload.ToJsonString())), StringComparison.Ordinal);
         List<ConfigItemResult>? items = null;
         string? error = null;
@@ -200,7 +199,7 @@ public sealed partial class ConfigPolicyReconciler(IServiceScopeFactory scopes, 
                 ["script_args"] = Array.Empty<string>(),
                 ["payload"] = new Dictionary<string, string> { ["code"] = code, ["shell"] = "powershell" },
                 ["run_as_user"] = false,
-                ["env_vars"] = Array.Empty<string>(),
+                ["env_vars"] = envVars,
                 ["nushell_enable_config"] = false,
                 ["deno_default_permissions"] = string.Empty,
                 ["id"] = 0,
@@ -235,14 +234,20 @@ public sealed partial class ConfigPolicyReconciler(IServiceScopeFactory scopes, 
 
         var byKey = items.ToDictionary(i => i.Key, StringComparer.Ordinal);
         string StatusOf(JsonObject item) => byKey.TryGetValue(item["key"]!.GetValue<string>(), out var r) ? r.Status : ConfigItemStatus.Error;
-        // Fica como aplicado o que foi aplicado (mesmo com erro no meio, para poder desfazer) e o que nao conseguiu ser desfeito.
-        var applied = plan.Apply.Where(a => StatusOf(a) != ConfigItemStatus.Unsupported)
-            .Concat(plan.Remove.Where(r => StatusOf(r) == ConfigItemStatus.Error)).ToList();
+        var previous = JsonNode.Parse(state.Applied) is JsonArray before
+            ? before.OfType<JsonObject>().ToDictionary(o => o["key"]?.GetValue<string>() ?? string.Empty, StringComparer.Ordinal)
+            : [];
+        // Fica como aplicado o que foi aplicado (mesmo com erro no meio, para poder desfazer) e o que nao conseguiu ser desfeito. No modo
+        // auditar nada e aplicado: continua valendo o que ja estava aplicado antes, para poder desfazer depois.
+        var applied = plan.Apply.Where(a => a["audit"]?.GetValue<bool>() != true && StatusOf(a) is not (ConfigItemStatus.Unsupported or ConfigItemStatus.NotApplicable))
+            .Concat(plan.Apply.Where(a => a["audit"]?.GetValue<bool>() == true).Select(a => previous.GetValueOrDefault(a["key"]!.GetValue<string>())).OfType<JsonObject>())
+            .Concat(plan.Remove.Where(r => StatusOf(r) == ConfigItemStatus.Error)).Select(WithoutSecrets).ToList();
         var failed = items.Any(i => i.Status == ConfigItemStatus.Error) || plan.Apply.Concat(plan.Remove).Any(i => !byKey.ContainsKey(i["key"]!.GetValue<string>()));
-        state.Applied = new JsonArray(applied.Select(a => (JsonNode)a.DeepClone()).ToArray()).ToJsonString();
+        state.Applied = new JsonArray(applied.Select(a => (JsonNode)a).ToArray()).ToJsonString();
         state.Results = JsonSerializer.Serialize(items, JsonSerializerOptions.Web);
         state.Error = null;
-        state.Status = failed || items.Any(i => i.Status == ConfigItemStatus.Unsupported) ? ConfigStateStatus.Partial : ConfigStateStatus.Ok;
+        state.Status = failed || items.Any(i => i.Status == ConfigItemStatus.Unsupported) ? ConfigStateStatus.Partial
+            : items.Any(i => i.Status == ConfigItemStatus.Noncompliant) ? ConfigStateStatus.Noncompliant : ConfigStateStatus.Ok;
         if (failed)
         {
             state.Failures++;
@@ -254,6 +259,83 @@ public sealed partial class ConfigPolicyReconciler(IServiceScopeFactory scopes, 
             state.LastAppliedAt = now;
         }
         await db.SaveChangesAsync(CancellationToken.None);
+        await AlertAsync(scope.ServiceProvider.GetRequiredService<AlertService>(), plan, items);
+    }
+
+    /// <summary>Alerta no agente quando uma politica com alerta ligado falha ou (no modo auditar) fica fora do padrao; resolve quando volta.</summary>
+    private static async Task AlertAsync(AlertService alerts, AgentPlan plan, List<ConfigItemResult> items)
+    {
+        if (plan.AlertPolicies.Count == 0)
+        {
+            await alerts.ResolveSubjectAsync(plan.Agent.Id, null, AlertTypes.ConfigPolicy, AlertSubject, CancellationToken.None);
+            return;
+        }
+        var bad = items.Where(i => i.PolicyId is { } id && plan.AlertPolicies.Contains(id) &&
+            i.Status is ConfigItemStatus.Error or ConfigItemStatus.Noncompliant).ToList();
+        if (bad.Count == 0)
+        {
+            await alerts.ResolveSubjectAsync(plan.Agent.Id, null, AlertTypes.ConfigPolicy, AlertSubject, CancellationToken.None);
+            return;
+        }
+        var errors = bad.Count(i => i.Status == ConfigItemStatus.Error);
+        var policies = string.Join(", ", bad.Select(i => i.PolicyName).Distinct());
+        var message = errors > 0
+            ? $"Politicas de configuracao: {errors} configuracao(oes) com erro ({policies})"
+            : $"Politicas de configuracao: {bad.Count} configuracao(oes) fora do padrao ({policies})";
+        await alerts.RaiseSubjectAsync(new SubjectAlertRequest(plan.Agent.Id, null, AlertSubject, AlertTypes.ConfigPolicy,
+            errors > 0 ? Severity.Warning : Severity.Info, message), CancellationToken.None);
+    }
+
+    private const string AlertSubject = "politicas-configuracao";
+
+    private static async Task<HashSet<string>> AppliedKeysAsync(CybereyesDbContext db, int agentId, CancellationToken ct)
+    {
+        var applied = await db.AgentConfigStates.AsNoTracking().Where(s => s.AgentId == agentId).Select(s => s.Applied).FirstOrDefaultAsync(ct);
+        return applied is not null && JsonNode.Parse(applied) is JsonArray array
+            ? array.OfType<JsonObject>().Select(o => o["key"]?.GetValue<string>() ?? string.Empty).ToHashSet(StringComparer.Ordinal)
+            : [];
+    }
+
+    /// <summary>
+    /// Plano enviado ao script: marca o que ja estava aplicado (wasApplied, para desfazer quando o filtro de equipamento nao bate) e troca a
+    /// senha cifrada da conta de suporte por uma variavel de ambiente, para que ela nao fique no arquivo do script.
+    /// </summary>
+    internal static (JsonObject Payload, List<string> EnvVars) Payload(AgentPlan plan, IReadOnlySet<string> appliedKeys, Vault vault)
+    {
+        var env = new List<string>();
+        var apply = new JsonArray();
+        foreach (var item in plan.Apply)
+        {
+            var copy = (JsonObject)item.DeepClone();
+            if (appliedKeys.Contains(copy["key"]!.GetValue<string>()))
+            {
+                copy["wasApplied"] = true;
+            }
+            if (copy["config"] is JsonObject config && config["passwordEncrypted"]?.GetValue<string>() is { } secret)
+            {
+                config.Remove("passwordEncrypted");
+                if (vault.Enabled)
+                {
+                    var name = $"CYBEREYES_SEGREDO_{env.Count + 1}";
+                    env.Add($"{name}={Convert.ToBase64String(Encoding.UTF8.GetBytes(vault.Decrypt(secret)))}");
+                    config["passwordEnv"] = name;
+                }
+            }
+            apply.Add(copy);
+        }
+        return (new JsonObject
+        {
+            ["apply"] = apply,
+            ["remove"] = new JsonArray(plan.Remove.Select(a => (JsonNode)WithoutSecrets(a)).ToArray()),
+        }, env);
+    }
+
+    private static JsonObject WithoutSecrets(JsonObject item)
+    {
+        var copy = (JsonObject)item.DeepClone();
+        (copy["config"] as JsonObject)?.Remove("passwordEncrypted");
+        copy.Remove("wasApplied");
+        return copy;
     }
 
     /// <summary>Resultados da linha JSONB64, com a politica de cada configuracao; nulo quando o script nao chegou a relatar.</summary>

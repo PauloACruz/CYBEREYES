@@ -122,6 +122,10 @@ export const routes: RouteObject[] = [
                 lazy: () => import('../features/policies/config/ConfigPoliciesPage').then((m) => ({ Component: m.ConfigPoliciesPage })),
               },
               {
+                path: PATHS.configCompliance,
+                lazy: () => import('../features/policies/config/ConfigCompliancePage').then((m) => ({ Component: m.ConfigCompliancePage })),
+              },
+              {
                 path: `${PATHS.configPolicies}/:id`,
                 lazy: () => import('../features/policies/config/ConfigPolicyPage').then((m) => ({ Component: m.ConfigPolicyPage })),
               },

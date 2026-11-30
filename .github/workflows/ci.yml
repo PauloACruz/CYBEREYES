@@ -64,6 +64,9 @@ jobs:
       - name: Politicas de configuracao
         shell: powershell
         run: .\backend\tests\scripts\win-politicas.Tests.ps1
+      - name: Politicas de configuracao (usuario, contas e ameacas)
+        shell: powershell
+        run: .\backend\tests\scripts\win-politicas-lote2.Tests.ps1
 
   frontend:
     runs-on: ubuntu-latest

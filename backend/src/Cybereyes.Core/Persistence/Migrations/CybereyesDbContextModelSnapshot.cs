@@ -3155,7 +3155,15 @@ namespace Cybereyes.Core.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("integer[]");
 
-                    b.Property<int>("ClientId")
+                    b.Property<bool>("AlertOnFailure")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Chassis")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int?>("ClientId")
                         .HasColumnType("integer");
 
                     b.Property<DateTimeOffset>("CreatedAt")
@@ -3169,11 +3177,16 @@ namespace Cybereyes.Core.Persistence.Migrations
                     b.Property<bool>("Enabled")
                         .HasColumnType("boolean");
 
-                    b.PrimitiveCollection<List<int>>("ExcludedAgentIds")
+                    b.Property<string>("Exceptions")
                         .IsRequired()
-                        .HasColumnType("integer[]");
+                        .HasColumnType("jsonb");
 
                     b.Property<string>("MachineType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Mode")
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
@@ -3182,6 +3195,11 @@ namespace Cybereyes.Core.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<string>("OsFilter")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<int>("Priority")
                         .HasColumnType("integer");
@@ -3209,6 +3227,13 @@ namespace Cybereyes.Core.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("UserFilter")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Window")
+                        .HasColumnType("jsonb");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ClientId");
@@ -3224,7 +3249,7 @@ namespace Cybereyes.Core.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
-                    b.Property<int>("ClientId")
+                    b.Property<int?>("ClientId")
                         .HasColumnType("integer");
 
                     b.Property<string>("ContentType")
@@ -5959,8 +5984,7 @@ namespace Cybereyes.Core.Persistence.Migrations
                     b.HasOne("Cybereyes.Core.Rmm.Client", null)
                         .WithMany()
                         .HasForeignKey("ClientId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("Cybereyes.Core.Rmm.ConfigPolicyFile", b =>
@@ -5968,8 +5992,7 @@ namespace Cybereyes.Core.Persistence.Migrations
                     b.HasOne("Cybereyes.Core.Rmm.Client", null)
                         .WithMany()
                         .HasForeignKey("ClientId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("Cybereyes.Core.Rmm.ConfigPolicyFileData", b =>

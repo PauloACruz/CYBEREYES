@@ -1,5 +1,6 @@
 import { api } from './client';
 import type {
+  ConfigCompliance,
   ConfigFileDto,
   ConfigMachine,
   ConfigPolicyDetail,
@@ -13,15 +14,21 @@ const base = '/api/config-policies';
 export const configPoliciesApi = {
   list: (clientId?: number | null) => api.get<ConfigPolicySummary[]>(base, clientId ? { clientId } : undefined),
   get: (id: number) => api.get<ConfigPolicyDetail>(`${base}/${id}`),
-  options: (clientId: number) => api.get<ConfigPolicyOptions>(`${base}/options`, { clientId }),
+  /** Sem cliente: maquinas de todos os clientes (politica global; 403 para quem nao ve todos). */
+  options: (clientId: number | null, silent = false) =>
+    api.get<ConfigPolicyOptions>(`${base}/options`, clientId ? { clientId } : undefined, { silent }),
   machines: (id: number) => api.get<ConfigMachine[]>(`${base}/${id}/machines`),
   create: (body: SaveConfigPolicyRequest) => api.post<ConfigPolicyDetail>(base, body),
   update: (id: number, body: SaveConfigPolicyRequest) => api.put<ConfigPolicyDetail>(`${base}/${id}`, body),
   remove: (id: number) => api.delete(`${base}/${id}`),
   applyNow: (id: number) => api.post<{ machines: number }>(`${base}/${id}/apply`),
-  upload: (clientId: number, file: File) => {
+  clone: (id: number, body: { clientId: number | null; name: string }) => api.post<ConfigPolicyDetail>(`${base}/${id}/clone`, body),
+  compliance: (clientId: number | null) => api.get<ConfigCompliance>(`${base}/compliance`, clientId ? { clientId } : undefined),
+  /** Link comum: o cookie de sessão vai junto (download do CSV). */
+  complianceCsvUrl: (clientId: number | null) => `${base}/compliance.csv${clientId ? `?clientId=${clientId}` : ''}`,
+  upload: (clientId: number | null, file: File) => {
     const form = new FormData();
-    form.append('clientId', String(clientId));
+    if (clientId !== null) form.append('clientId', String(clientId));
     form.append('file', file);
     return api.post<ConfigFileDto>(`${base}/files`, form);
   },

@@ -1,6 +1,7 @@
 # Políticas de configuração (GPO do Cybereyes): levantamento
 
-Decisão e funcionamento em `docs/adrs/ADR-029-politicas-de-configuracao.md`; contrato em `docs/api/politicas-configuracao.md`.
+Decisões em `docs/adrs/ADR-029-politicas-de-configuracao.md` e `docs/adrs/ADR-030-politicas-usuario-contas-ameacas.md`; contrato em
+`docs/api/politicas-configuracao.md`.
 
 ## Como a política é aplicada
 - **Por cliente**: a política pertence a um cliente e vale para todas as máquinas dele, ou só para os **setores** e as **máquinas**
@@ -30,6 +31,17 @@ Decisão e funcionamento em `docs/adrs/ADR-029-politicas-de-configuracao.md`; co
 | Sistema | Atalho de site na área de trabalho de todos | `.url` em `C:\Users\Public\Desktop` |
 | Sistema | Valor do registro (HKLM ou HKCU de todos), String, ExpandString, DWORD, QWORD, MultiString | Registro, com opção de apagar ao sair |
 | Navegadores | Edge e Chrome: página inicial, sites bloqueados, gerenciador de senhas | `HKLM\SOFTWARE\Policies\Microsoft\Edge` e `...\Google\Chrome` |
+
+## Lote 2 (ADR-030)
+- **Usuário** (sessão de quem entra, por tarefa de logon): unidades de rede, impressoras e impressora padrão, idioma, teclado e formato,
+  favoritos e extensões do Edge e do Chrome, recursos do Windows desligados (widgets, Copilot, Game Bar, sugestões, pesquisa na web),
+  ícones da área de trabalho.
+- **Contas e acesso**: conta de suporte com senha fixa (no cofre; troca aplicada sozinha), administradores locais, Convidado e
+  Administrador interno, contas Microsoft, Ctrl+Alt+Del e último usuário escondido, UAC, proteção de tela com senha.
+- **Proteção contra ameaças**: Defender avançado (pastas protegidas, proteção de rede, regras ASR, verificação agendada, exclusões),
+  SmartScreen, macros do Office, programas proibidos, PowerShell 2.0 removido.
+- **Recursos da política**: modo só auditar (padrão de política nova), política global e clonar para outro cliente, filtros de sistema,
+  equipamento e usuários, exceção com data e motivo, janela de horário, alerta e relatório de conformidade com CSV.
 
 ## Possibilidades de gestão levantadas (próximas fases)
 Todas cabem no mesmo mecanismo (tipo novo no catálogo + `Set-`/`Undo-` no script), salvo onde indicado.

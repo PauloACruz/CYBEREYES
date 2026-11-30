@@ -10,6 +10,30 @@ public static class ConfigPolicyTargets
     public const string Selection = "selection";
 }
 
+/// <summary>Modo da politica: aplicar ou so auditar (mostra quem esta fora do padrao sem mudar a maquina).</summary>
+public static class ConfigPolicyModes
+{
+    public const string Enforce = "enforce";
+    public const string Audit = "audit";
+}
+
+/// <summary>Filtro por sistema (lido do sistema operacional informado pelo agente).</summary>
+public static class ConfigOsFilters
+{
+    public const string All = "all";
+    public const string Windows10 = "windows10";
+    public const string Windows11 = "windows11";
+    public const string Server = "server";
+}
+
+/// <summary>Filtro por tipo de equipamento (conferido na maquina, pelo gabinete e pela bateria).</summary>
+public static class ConfigChassisFilters
+{
+    public const string All = "all";
+    public const string Laptop = "laptop";
+    public const string Desktop = "desktop";
+}
+
 /// <summary>Tipo de maquina que recebe a politica (o monitoring type do agente).</summary>
 public static class ConfigPolicyMachineTypes
 {
@@ -35,19 +59,28 @@ public static class ConfigStateStatus
 
     /// <summary>Nenhuma politica de configuracao vale para a maquina.</summary>
     public const string None = "none";
+
+    /// <summary>So auditoria: alguma configuracao esta fora do padrao (nada foi mudado).</summary>
+    public const string Noncompliant = "noncompliant";
 }
 
 /// <summary>
-/// Politica de configuracao (como uma GPO): pertence a um cliente e aplica configuracoes do Windows nas maquinas dele, em todas ou
-/// nos setores e maquinas escolhidos. As configuracoes ficam em <see cref="Settings"/> (JSON: lista de { id, type, config }).
+/// Politica de configuracao (como uma GPO): pertence a um cliente (ou a todos, quando global) e aplica configuracoes do Windows nas
+/// maquinas, em todas ou nos setores e maquinas escolhidos. As configuracoes ficam em <see cref="Settings"/> (JSON: lista de
+/// { id, type, config }).
 /// </summary>
 public sealed class ConfigPolicy
 {
     public int Id { get; set; }
-    public int ClientId { get; set; }
+
+    /// <summary>Cliente da politica; nulo = politica global, para as maquinas de todos os clientes.</summary>
+    public int? ClientId { get; set; }
     public required string Name { get; set; }
     public string Description { get; set; } = string.Empty;
     public bool Enabled { get; set; } = true;
+
+    /// <summary>Aplicar ou so auditar (ver <see cref="ConfigPolicyModes"/>).</summary>
+    public string Mode { get; set; } = ConfigPolicyModes.Audit;
 
     /// <summary>Quando duas politicas definem a mesma configuracao, vale a de maior prioridade (empate: a mais nova).</summary>
     public int Priority { get; set; }
@@ -57,8 +90,20 @@ public sealed class ConfigPolicy
     public List<int> SiteIds { get; set; } = [];
     public List<int> AgentIds { get; set; } = [];
 
-    /// <summary>Maquinas que nunca recebem a politica, mesmo dentro do alvo.</summary>
-    public List<int> ExcludedAgentIds { get; set; } = [];
+    /// <summary>JSON: maquinas que nao recebem a politica, [{ agentId, until (data, opcional), reason }]; vencida, a maquina volta.</summary>
+    public string Exceptions { get; set; } = "[]";
+
+    public string OsFilter { get; set; } = ConfigOsFilters.All;
+    public string Chassis { get; set; } = ConfigChassisFilters.All;
+
+    /// <summary>JSON: a quem valem as configuracoes de usuario, { mode: all | include | exclude, accounts: [], excludeAdmins }.</summary>
+    public string UserFilter { get; set; } = "{}";
+
+    /// <summary>JSON: janela para aplicar mudancas, { days: [0-6, domingo = 0], start: "HH:mm", end: "HH:mm" }; nulo = a qualquer hora.</summary>
+    public string? Window { get; set; }
+
+    /// <summary>Abre um alerta no agente quando alguma configuracao falha (ou, no modo auditar, fica fora do padrao).</summary>
+    public bool AlertOnFailure { get; set; }
 
     public string Settings { get; set; } = "[]";
     public int Revision { get; set; } = 1;
@@ -71,7 +116,9 @@ public sealed class ConfigPolicy
 public sealed class ConfigPolicyFile
 {
     public int Id { get; set; }
-    public int ClientId { get; set; }
+
+    /// <summary>Cliente dono do arquivo; nulo = arquivo de politica global.</summary>
+    public int? ClientId { get; set; }
 
     /// <summary>Segredo do endereco de download usado pelo script na maquina (sem login).</summary>
     public required string Token { get; set; }

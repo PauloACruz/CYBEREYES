@@ -26,29 +26,55 @@ public static class ConfigSettingTypes
     public const string Registry = "registry";
     public const string Browser = "browser";
 
+    // Usuario: sessao de quem entra (tarefa de logon) e perfil de cada usuario.
+    public const string NetworkDrive = "networkdrive";
+    public const string Printer = "printer";
+    public const string BrowserItems = "browseritems";
+    public const string Regional = "regional";
+    public const string WindowsFeatures = "windowsfeatures";
+    public const string DesktopIcons = "desktopicons";
+
+    // Contas e acesso.
+    public const string SupportAccount = "supportaccount";
+    public const string LocalAdmins = "localadmins";
+    public const string BuiltinAccounts = "builtinaccounts";
+    public const string MicrosoftAccount = "microsoftaccount";
+    public const string LogonScreen = "logonscreen";
+    public const string Uac = "uac";
+    public const string ScreenSaver = "screensaver";
+
+    // Protecao contra ameacas.
+    public const string DefenderAdvanced = "defenderadvanced";
+    public const string SmartScreen = "smartscreen";
+    public const string OfficeMacros = "officemacros";
+    public const string BlockedApps = "blockedapps";
+    public const string PowerShellV2 = "powershellv2";
+
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
         Wallpaper, LockScreen, InactivityLock, LogonMessage, UsbStorage, UserRestrictions, Firewall, Defender, Autorun, LocalPassword, Power,
-        TimeZone, Shortcut, Registry, Browser,
+        TimeZone, Shortcut, Registry, Browser, NetworkDrive, Printer, BrowserItems, Regional, WindowsFeatures, DesktopIcons, SupportAccount,
+        LocalAdmins, BuiltinAccounts, MicrosoftAccount, LogonScreen, Uac, ScreenSaver, DefenderAdvanced, SmartScreen, OfficeMacros, BlockedApps,
+        PowerShellV2,
     };
 
     /// <summary>Tipos que usam um arquivo enviado ao console (a maquina baixa pelo endereco publico).</summary>
     public static readonly IReadOnlySet<string> WithFile = new HashSet<string>(StringComparer.Ordinal) { Wallpaper, LockScreen };
+
+    /// <summary>Tipos que agem no perfil dos usuarios: recebem o filtro de usuarios da politica.</summary>
+    public static readonly IReadOnlySet<string> UserScoped = new HashSet<string>(StringComparer.Ordinal)
+    {
+        Wallpaper, UserRestrictions, Registry, NetworkDrive, Printer, Regional, WindowsFeatures, DesktopIcons, ScreenSaver, OfficeMacros, BlockedApps,
+    };
 }
+
+/// <summary>O que a validacao precisa alem da configuracao: arquivos do cliente e o cofre (senha da conta de suporte).</summary>
+public sealed record ConfigValidationContext(Func<int, bool> FileExists, Func<string, string>? Encrypt, TimeProvider Time);
 
 /// <summary>Configuracao guardada na politica: id estavel (para a tela), tipo e parametros.</summary>
 public sealed record ConfigSetting(string Id, string Type, JsonObject Config);
 
-/// <summary>Configuracao que vale para uma maquina, com a politica de onde veio. Key identifica o que ela controla na maquina.</summary>
-public sealed record EffectiveSetting(string Key, string Type, JsonObject Config, int PolicyId, string PolicyName);
-
-/// <summary>Configuracao de uma politica que perdeu para outra de maior prioridade na mesma maquina.</summary>
-public sealed record OverriddenSetting(EffectiveSetting Setting, int WinnerPolicyId, string WinnerPolicyName);
-
-/// <summary>Maquina vista pelas regras de alvo.</summary>
-public sealed record ConfigTarget(int AgentId, int ClientId, int SiteId, string MonitoringType, string Plat);
-
-public static class ConfigSettings
+public static partial class ConfigSettings
 {
     public const int MaxSettingsPerPolicy = 100;
 
@@ -88,9 +114,13 @@ public static class ConfigSettings
     /// Valida e normaliza uma configuracao. Devolve a configuracao normalizada ou o erro (campo e mensagem). fileExists confere se o
     /// arquivo enviado pertence ao cliente da politica.
     /// </summary>
-    public static (JsonObject? Config, string? Field, string? Error) Validate(string type, JsonObject? input, Func<int, bool> fileExists)
+    public static (JsonObject? Config, string? Field, string? Error) Validate(string type, JsonObject? input, Func<int, bool> fileExists) =>
+        Validate(type, input, new ConfigValidationContext(fileExists, null, TimeProvider.System));
+
+    public static (JsonObject? Config, string? Field, string? Error) Validate(string type, JsonObject? input, ConfigValidationContext context)
     {
         var c = input ?? [];
+        var fileExists = context.FileExists;
         try
         {
             return type switch
@@ -127,7 +157,7 @@ public static class ConfigSettings
                 }, null, null),
                 ConfigSettingTypes.Registry => Registry(c),
                 ConfigSettingTypes.Browser => Browser(c),
-                _ => (null, "type", "Tipo de configuracao desconhecido"),
+                _ => ValidateMore(type, c, context),
             };
         }
         catch (SettingException ex)
@@ -142,46 +172,11 @@ public static class ConfigSettings
         ConfigSettingTypes.Shortcut => $"shortcut:{Str(config, "name").ToLowerInvariant()}",
         ConfigSettingTypes.Registry =>
             $"registry:{Str(config, "hive")}\\{Str(config, "path").ToLowerInvariant()}\\{Str(config, "name").ToLowerInvariant()}",
+        ConfigSettingTypes.NetworkDrive => $"networkdrive:{Str(config, "letter").ToUpperInvariant()}",
+        ConfigSettingTypes.Printer => $"printer:{Str(config, "name").ToLowerInvariant()}",
+        ConfigSettingTypes.SupportAccount => $"supportaccount:{Str(config, "name").ToLowerInvariant()}",
         _ => type,
     };
-
-    /// <summary>A politica vale para esta maquina? (cliente, alvo, exclusoes, tipo de maquina; so Windows por enquanto).</summary>
-    public static bool Applies(ConfigPolicy policy, ConfigTarget target, bool evenIfDisabled = false)
-    {
-        if ((!policy.Enabled && !evenIfDisabled) || policy.ClientId != target.ClientId || policy.ExcludedAgentIds.Contains(target.AgentId))
-        {
-            return false;
-        }
-        if (policy.MachineType != ConfigPolicyMachineTypes.All && !string.Equals(policy.MachineType, target.MonitoringType, StringComparison.Ordinal))
-        {
-            return false;
-        }
-        return policy.Target == ConfigPolicyTargets.All || policy.SiteIds.Contains(target.SiteId) || policy.AgentIds.Contains(target.AgentId);
-    }
-
-    /// <summary>Junta as politicas que valem para a maquina: na mesma chave vence a maior prioridade; no empate, a politica mais nova.</summary>
-    public static (List<EffectiveSetting> Effective, List<OverriddenSetting> Overridden) Resolve(IEnumerable<ConfigPolicy> policies, ConfigTarget target)
-    {
-        var effective = new Dictionary<string, EffectiveSetting>(StringComparer.Ordinal);
-        var overridden = new List<OverriddenSetting>();
-        foreach (var policy in policies.Where(p => Applies(p, target)).OrderByDescending(p => p.Priority).ThenByDescending(p => p.Id))
-        {
-            foreach (var setting in Parse(policy.Settings))
-            {
-                var key = KeyOf(setting.Type, setting.Config);
-                var candidate = new EffectiveSetting(key, setting.Type, setting.Config, policy.Id, policy.Name);
-                if (effective.TryGetValue(key, out var winner))
-                {
-                    overridden.Add(new OverriddenSetting(candidate, winner.PolicyId, winner.PolicyName));
-                }
-                else
-                {
-                    effective[key] = candidate;
-                }
-            }
-        }
-        return (effective.Values.OrderBy(e => e.Key, StringComparer.Ordinal).ToList(), overridden);
-    }
 
     /// <summary>Hash do estado desejado (chave, tipo e config ja com o arquivo resolvido): muda quando algo precisa ser reaplicado.</summary>
     public static string Hash(IEnumerable<JsonObject> items)
