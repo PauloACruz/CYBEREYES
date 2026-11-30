@@ -16,6 +16,10 @@
    `cybereyes.2fa-aparelho` (HttpOnly, Secure, SameSite=Strict) com prazo fixo de 30 dias, sem renovação a cada uso. Nesse
    aparelho a senha (ou a biometria) basta e a sessão já vale como MFA. A opção aparece marcada no app e não aparece no console
    do computador. O técnico pode voltar a exigir o código no aparelho pela aba Mais.
+   Atualização (2026-11-30): o console do computador também oferece a opção, com prazo fixo de **7 dias** ("Não pedir o código
+   neste computador por 7 dias"). Ela vem marcada quando a pessoa escolheu "Manter conectado neste dispositivo" no login. O
+   prazo é do servidor: o cliente diz só o tipo do aparelho (`device: "phone"` para 30 dias; qualquer outro valor, 7 dias). No
+   console, o menu do usuário mostra até quando o computador está dispensado e permite pedir o código de novo.
 2. **O cookie do aparelho é preso ao carimbo de segurança** (validador do próprio Identity nesse esquema): trocar a senha ou o
    administrador redefinir o 2FA invalida todos os aparelhos lembrados, em até 1 minuto (intervalo de validação do carimbo).
 3. **Biometria = passkey do Identity**, sem biblioteca de terceiros. Só o autenticador do próprio aparelho (`platform`), com
@@ -35,7 +39,7 @@
    "Entrar com biometria".
 
 ## Consequências
-- Um aparelho lembrado com a senha vazada permite entrar sem o código por até 30 dias; quem tem o aparelho e a senha (ou o
+- Um aparelho lembrado com a senha vazada permite entrar sem o código por até 30 dias (7 no computador); quem tem o aparelho e a senha (ou o
   aparelho desbloqueado e a biometria) entra. Mitigação: prazo fixo, cookie preso ao carimbo de segurança, "pedir o código de
   novo" na aba Mais e redefinição pelo administrador.
 - Passkeys sincronizadas (iCloud, Google) podem aparecer em outro aparelho do mesmo técnico; nele o código continua sendo pedido

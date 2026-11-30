@@ -269,7 +269,7 @@ public static class UserEndpoints
         await userManager.SetTwoFactorEnabledAsync(user, false);
         await userManager.ResetAuthenticatorKeyAsync(user);
         // Celular perdido e o caso comum: a biometria cadastrada nele sai junto (ADR-027). O novo carimbo de seguranca
-        // tambem invalida os aparelhos lembrados por 30 dias.
+        // tambem invalida os aparelhos lembrados (celular 30 dias, computador 7).
         var passkeys = await userManager.GetPasskeysAsync(user);
         foreach (var passkey in passkeys)
         {

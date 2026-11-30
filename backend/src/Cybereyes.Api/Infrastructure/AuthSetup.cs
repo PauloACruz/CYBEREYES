@@ -13,8 +13,18 @@ public static class AuthSetup
     private const string SelectorScheme = "Cybereyes";
     public const string AuthRateLimitPolicy = "auth";
 
-    /// <summary>Por quanto tempo um aparelho que passou pelo 2FA deixa de pedir o codigo (app do tecnico: uma vez por mes).</summary>
-    public static readonly TimeSpan RememberDeviceLifespan = TimeSpan.FromDays(30);
+    /// <summary>Por quanto tempo o celular (app do tecnico) que passou pelo 2FA deixa de pedir o codigo: uma vez por mes.</summary>
+    public static readonly TimeSpan RememberPhoneLifespan = TimeSpan.FromDays(30);
+
+    /// <summary>Por quanto tempo o computador que passou pelo 2FA deixa de pedir o codigo: uma vez por semana.</summary>
+    public static readonly TimeSpan RememberComputerLifespan = TimeSpan.FromDays(7);
+
+    /// <summary>Chave em HttpContext.Items com o prazo do aparelho lembrado neste login (ver o OnSigningIn do esquema).</summary>
+    public const string RememberDeviceLifespanItem = "cybereyes:2fa-aparelho-prazo";
+
+    /// <summary>Celular ("phone") fica lembrado por um mes; qualquer outro aparelho, pelo prazo menor do computador.</summary>
+    public static TimeSpan RememberDeviceLifespan(string? device) =>
+        string.Equals(device, "phone", StringComparison.OrdinalIgnoreCase) ? RememberPhoneLifespan : RememberComputerLifespan;
 
     /// <summary>A origem do navegador tem de ser o endereco publico do console (ou o da propria requisicao, sem App:PublicUrl).</summary>
     private static bool PasskeyOriginAllowed(PasskeyOriginValidationContext ctx, IConfiguration config)
@@ -76,15 +86,24 @@ public static class AuthSetup
         });
 
         // Aparelho lembrado: prazo fixo (sem renovar a cada uso) e preso ao carimbo de seguranca da conta; trocar a senha ou o
-        // autenticador invalida todos os aparelhos (validador de carimbo do proprio Identity neste esquema).
+        // autenticador invalida todos os aparelhos (validador de carimbo do proprio Identity neste esquema). O prazo depende do
+        // aparelho (celular 30 dias, computador 7): o login do 2FA o deixa em HttpContext.Items e ele vale para o cookie e o ticket.
         services.Configure<Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationOptions>(IdentityConstants.TwoFactorRememberMeScheme, o =>
         {
             o.Cookie.Name = "cybereyes.2fa-aparelho";
             o.Cookie.HttpOnly = true;
             o.Cookie.SameSite = SameSiteMode.Strict;
             o.Cookie.SecurePolicy = secureCookies;
-            o.ExpireTimeSpan = RememberDeviceLifespan;
+            o.ExpireTimeSpan = RememberComputerLifespan;
             o.SlidingExpiration = false;
+            o.Events.OnSigningIn = ctx =>
+            {
+                if (ctx.HttpContext.Items[RememberDeviceLifespanItem] is TimeSpan lifespan && ctx.Properties.IssuedUtc is { } issued)
+                {
+                    ctx.Properties.ExpiresUtc = issued.Add(lifespan);
+                }
+                return Task.CompletedTask;
+            };
         });
 
         // Biometria do celular (WebAuthn): so o autenticador do proprio aparelho, com verificacao do usuario (digital, rosto ou

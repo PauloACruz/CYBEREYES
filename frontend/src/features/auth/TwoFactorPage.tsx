@@ -27,9 +27,10 @@ export function TwoFactorPage() {
   const [mode, setMode] = useState<Mode>('totp');
   const [code, setCode] = useState('');
   const [recoveryCode, setRecoveryCode] = useState('');
-  // No app do celular o codigo e pedido uma vez a cada 30 dias por aparelho (o tecnico pode desmarcar).
+  // O codigo e pedido uma vez por prazo em cada aparelho: no celular a cada 30 dias (ja vem marcado), no computador a cada
+  // 7 dias (vem marcado quando a pessoa pediu "Manter conectado neste dispositivo"). Quem entra pode desmarcar.
   const app = isAppLogin();
-  const [rememberDevice, setRememberDevice] = useState(app);
+  const [rememberDevice, setRememberDevice] = useState(app || rememberMe);
 
   const onSuccess = async () => {
     queryClient.removeQueries({ queryKey: ME_QUERY_KEY });
@@ -44,7 +45,9 @@ export function TwoFactorPage() {
   const verifyRecovery = useMutation({ mutationFn: authApi.loginRecovery, onSuccess });
 
   const submitTotp = (value: string) => {
-    if (value.length === 6 && !verifyTotp.isPending) verifyTotp.mutate({ code: value, rememberMe, rememberDevice: app && rememberDevice });
+    if (value.length === 6 && !verifyTotp.isPending) {
+      verifyTotp.mutate({ code: value, rememberMe, rememberDevice, device: app ? 'phone' : 'computer' });
+    }
   };
 
   if (mode === 'recovery') {
@@ -110,13 +113,11 @@ export function TwoFactorPage() {
               disabled={verifyTotp.isPending}
             />
           </Center>
-          {app && (
-            <Checkbox
-              label="Não pedir o código neste celular por 30 dias"
-              checked={rememberDevice}
-              onChange={(e) => setRememberDevice(e.currentTarget.checked)}
-            />
-          )}
+          <Checkbox
+            label={app ? 'Não pedir o código neste celular por 30 dias' : 'Não pedir o código neste computador por 7 dias'}
+            checked={rememberDevice}
+            onChange={(e) => setRememberDevice(e.currentTarget.checked)}
+          />
           <Button type="submit" fullWidth loading={verifyTotp.isPending} disabled={code.length !== 6}>
             Verificar
           </Button>

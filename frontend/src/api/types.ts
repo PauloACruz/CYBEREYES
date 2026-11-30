@@ -74,8 +74,10 @@ export interface LoginResponse {
 export interface LoginTwoFactorRequest {
   code: string;
   rememberMe?: boolean;
-  /** Este aparelho deixa de pedir o codigo por 30 dias. */
+  /** Este aparelho deixa de pedir o codigo por um prazo fixo: celular 30 dias, computador 7. */
   rememberDevice?: boolean;
+  /** Tipo do aparelho, que define o prazo; sem ele o servidor usa o do computador. */
+  device?: 'phone' | 'computer';
 }
 
 export interface RememberedDeviceDto {
