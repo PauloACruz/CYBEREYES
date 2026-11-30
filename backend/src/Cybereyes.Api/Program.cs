@@ -140,6 +140,8 @@ builder.Services.AddSingleton<Cybereyes.Api.Rmm.Monitoring.AgentTaskScheduler>()
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Cybereyes.Api.Rmm.Monitoring.AgentTaskScheduler>());
 builder.Services.AddSingleton<Cybereyes.Api.Rmm.Monitoring.PatchScheduler>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Cybereyes.Api.Rmm.Monitoring.PatchScheduler>());
+builder.Services.AddSingleton<Cybereyes.Api.Rmm.ConfigPolicies.ConfigPolicyReconciler>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<Cybereyes.Api.Rmm.ConfigPolicies.ConfigPolicyReconciler>());
 builder.Services.AddHostedService<Cybereyes.Api.Rmm.Monitoring.MaintenanceService>();
 builder.Services.AddScoped<Cybereyes.Api.Snmp.SnmpService>();
 builder.Services.AddScoped<Cybereyes.Api.Reports.ReportBuilder>();
@@ -263,6 +265,7 @@ Cybereyes.Api.Rmm.Actions.CommandEndpoints.MapCommandEndpoints(app);
 Cybereyes.Api.Rmm.Actions.SystemEndpoints.MapSystemEndpoints(app);
 Cybereyes.Api.Rmm.Actions.RenameComputerEndpoints.MapRenameComputerEndpoints(app);
 Cybereyes.Api.Rmm.Actions.StartupEndpoints.MapStartupEndpoints(app);
+Cybereyes.Api.Rmm.ConfigPolicies.ConfigPolicyEndpoints.MapConfigPolicyEndpoints(app);
 Cybereyes.Api.Rmm.SpeedTest.SpeedTestEndpoints.MapSpeedTestEndpoints(app);
 Cybereyes.Api.Rmm.Peripherals.PeripheralTestEndpoints.MapPeripheralTestEndpoints(app);
 Cybereyes.Api.Rmm.Actions.LibraryEndpoints.MapLibraryEndpoints(app);

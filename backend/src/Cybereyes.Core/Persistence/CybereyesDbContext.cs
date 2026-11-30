@@ -105,6 +105,10 @@ public sealed class CybereyesDbContext(DbContextOptions<CybereyesDbContext> opti
     public DbSet<ProjectNote> ProjectNotes => Set<ProjectNote>();
     public DbSet<ProjectAttachment> ProjectAttachments => Set<ProjectAttachment>();
     public DbSet<ProjectAttachmentData> ProjectAttachmentData => Set<ProjectAttachmentData>();
+    public DbSet<ConfigPolicy> ConfigPolicies => Set<ConfigPolicy>();
+    public DbSet<ConfigPolicyFile> ConfigPolicyFiles => Set<ConfigPolicyFile>();
+    public DbSet<ConfigPolicyFileData> ConfigPolicyFileData => Set<ConfigPolicyFileData>();
+    public DbSet<AgentConfigState> AgentConfigStates => Set<AgentConfigState>();
 
     // Escopo de clientes do usuario da requisicao. Nulo = sem restricao (agentes, servicos internos e
     // usuarios com acesso a todos os clientes). Os filtros globais de ConfigureClientScope leem estes campos.
@@ -202,7 +206,57 @@ public sealed class CybereyesDbContext(DbContextOptions<CybereyesDbContext> opti
 
         ConfigureApps(builder);
         ConfigureProjects(builder);
+        ConfigureConfigPolicies(builder);
         ConfigureClientScope(builder);
+    }
+
+    private static void ConfigureConfigPolicies(ModelBuilder builder)
+    {
+        builder.Entity<ConfigPolicy>(e =>
+        {
+            e.ToTable("config_policies");
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.Description).HasMaxLength(4000);
+            e.Property(x => x.Target).HasMaxLength(16);
+            e.Property(x => x.MachineType).HasMaxLength(16);
+            e.Property(x => x.Settings).HasColumnType("jsonb");
+            e.Property(x => x.UpdatedBy).HasMaxLength(200);
+            e.HasIndex(x => x.ClientId);
+            e.HasOne<Client>().WithMany().HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<ConfigPolicyFile>(e =>
+        {
+            e.ToTable("config_policy_files");
+            e.Property(x => x.Token).HasMaxLength(64);
+            e.Property(x => x.FileName).HasMaxLength(255);
+            e.Property(x => x.ContentType).HasMaxLength(64);
+            e.Property(x => x.Sha256).HasMaxLength(64);
+            e.Property(x => x.UploadedBy).HasMaxLength(200);
+            e.HasIndex(x => x.Token).IsUnique();
+            e.HasIndex(x => x.ClientId);
+            e.HasOne<Client>().WithMany().HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<ConfigPolicyFileData>(e =>
+        {
+            e.ToTable("config_policy_file_data");
+            e.HasKey(x => x.FileId);
+            e.HasOne<ConfigPolicyFile>().WithOne().HasForeignKey<ConfigPolicyFileData>(x => x.FileId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<AgentConfigState>(e =>
+        {
+            e.ToTable("agent_config_states");
+            e.HasKey(x => x.AgentId);
+            e.Property(x => x.DesiredHash).HasMaxLength(64);
+            e.Property(x => x.AppliedHash).HasMaxLength(64);
+            e.Property(x => x.Status).HasMaxLength(16);
+            e.Property(x => x.Applied).HasColumnType("jsonb");
+            e.Property(x => x.Results).HasColumnType("jsonb");
+            e.Property(x => x.Error).HasMaxLength(4000);
+            e.HasOne<Agent>().WithOne().HasForeignKey<AgentConfigState>(x => x.AgentId).OnDelete(DeleteBehavior.Cascade);
+        });
     }
 
     private static void ConfigureProjects(ModelBuilder builder)
@@ -425,6 +479,9 @@ public sealed class CybereyesDbContext(DbContextOptions<CybereyesDbContext> opti
         builder.Entity<AgentProcedure>().HasQueryFilter(x => scopeClientIds == null || scopeClientIds.Contains(x.ClientId));
         builder.Entity<KeyCaptureSession>().HasQueryFilter(x => scopeClientIds == null || Agents.Any(a => a.Id == x.AgentId));
         builder.Entity<WebcamSessionLog>().HasQueryFilter(x => scopeClientIds == null || Agents.Any(a => a.Id == x.AgentId));
+        builder.Entity<ConfigPolicy>().HasQueryFilter(x => scopeClientIds == null || scopeClientIds.Contains(x.ClientId));
+        builder.Entity<ConfigPolicyFile>().HasQueryFilter(x => scopeClientIds == null || scopeClientIds.Contains(x.ClientId));
+        builder.Entity<AgentConfigState>().HasQueryFilter(x => scopeClientIds == null || Agents.Any(a => a.Id == x.AgentId));
 
         // Checks, tarefas e politicas de patch sem agente pertencem a politicas, que sao globais.
         builder.Entity<Check>().HasQueryFilter(x => scopeClientIds == null || x.AgentId == null || Agents.Any(a => a.Id == x.AgentId));
