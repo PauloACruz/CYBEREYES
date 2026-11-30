@@ -19,6 +19,8 @@ export const PATHS = {
   alertTemplates: '/alertas/templates',
   policies: '/politicas',
   policyAssignments: '/politicas/atribuicoes',
+  configPolicies: '/politicas/configuracao',
+  newConfigPolicy: '/politicas/configuracao/nova',
   tickets: '/chamados',
   inventory: '/inventario',
   people: '/inventario/pessoas',
@@ -95,6 +97,10 @@ export function projectPath(id: number): string {
 
 export function policyPath(id: number): string {
   return `${PATHS.policies}/${id}`;
+}
+
+export function configPolicyPath(id: number): string {
+  return `${PATHS.configPolicies}/${id}`;
 }
 
 export function ticketPath(id: number): string {

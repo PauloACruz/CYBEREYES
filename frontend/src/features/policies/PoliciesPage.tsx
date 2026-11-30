@@ -15,6 +15,7 @@ import { EmptyRow, LoadError, LoadingRows } from '../../components/TableStates';
 import { confirmAction, notifySuccess } from '../../lib/feedback';
 import { applyServerErrors } from '../../lib/forms';
 import { joinPt } from '../monitoring/tasks/schedule';
+import { PoliciesNav } from './PoliciesNav';
 
 const COLUMNS = 6;
 
@@ -75,6 +76,7 @@ export function PoliciesPage() {
           </>
         }
       />
+      <PoliciesNav active="monitoring" />
       {policies.isError && <LoadError error={policies.error} onRetry={() => void policies.refetch()} />}
       <Paper withBorder>
         <Table.ScrollContainer minWidth={760}>

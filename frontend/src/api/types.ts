@@ -3439,3 +3439,135 @@ export interface PeripheralTest {
   endedBy: string | null;
   state: PeripheralState | null;
 }
+
+// Politicas de configuracao (como GPO), por cliente, com alvo em setores e maquinas
+
+export type ConfigSettingType =
+  | 'wallpaper'
+  | 'lockscreen'
+  | 'inactivitylock'
+  | 'logonmessage'
+  | 'usbstorage'
+  | 'userrestrictions'
+  | 'firewall'
+  | 'defender'
+  | 'autorun'
+  | 'localpassword'
+  | 'power'
+  | 'timezone'
+  | 'shortcut'
+  | 'registry'
+  | 'browser';
+
+export type ConfigPolicyTarget = 'all' | 'selection';
+export type ConfigMachineType = 'all' | 'workstation' | 'server';
+/** Situacao de uma configuracao numa maquina. */
+export type ConfigItemStatus = 'ok' | 'applied' | 'removed' | 'error' | 'unsupported' | 'pending' | 'overridden';
+/** Situacao geral da maquina. */
+export type ConfigMachineStatus = 'ok' | 'partial' | 'error' | 'pending' | 'none' | 'unsupported';
+
+export interface ConfigSettingDto {
+  id: string;
+  type: ConfigSettingType;
+  config: Record<string, unknown>;
+}
+
+export interface ConfigFileDto {
+  id: number;
+  fileName: string;
+  contentType: string;
+  size: number;
+}
+
+export interface ConfigMachineCounts {
+  total: number;
+  ok: number;
+  pending: number;
+  partial: number;
+  error: number;
+  offline: number;
+  unsupported: number;
+}
+
+export interface ConfigPolicySummary {
+  id: number;
+  clientId: number;
+  clientName: string;
+  name: string;
+  description: string;
+  enabled: boolean;
+  priority: number;
+  target: ConfigPolicyTarget;
+  machineType: ConfigMachineType;
+  siteCount: number;
+  agentCount: number;
+  excludedCount: number;
+  settingTypes: ConfigSettingType[];
+  machines: ConfigMachineCounts;
+  updatedAt: string;
+  updatedBy: string | null;
+}
+
+export interface ConfigPolicyDetail {
+  id: number;
+  clientId: number;
+  clientName: string;
+  name: string;
+  description: string;
+  enabled: boolean;
+  priority: number;
+  target: ConfigPolicyTarget;
+  machineType: ConfigMachineType;
+  siteIds: number[];
+  agentIds: number[];
+  excludedAgentIds: number[];
+  settings: ConfigSettingDto[];
+  files: ConfigFileDto[];
+  revision: number;
+  createdAt: string;
+  updatedAt: string;
+  updatedBy: string | null;
+}
+
+export interface SaveConfigPolicyRequest {
+  clientId: number;
+  name: string;
+  description: string;
+  enabled: boolean;
+  priority: number;
+  target: ConfigPolicyTarget;
+  machineType: ConfigMachineType;
+  siteIds: number[];
+  agentIds: number[];
+  excludedAgentIds: number[];
+  settings: { id?: string; type: ConfigSettingType; config: Record<string, unknown> }[];
+}
+
+export interface ConfigPolicyOptions {
+  sites: { id: number; name: string }[];
+  agents: { id: number; hostname: string; siteId: number; siteName: string; plat: string; monitoringType: string; online: boolean }[];
+}
+
+export interface ConfigMachineSetting {
+  key: string;
+  type: ConfigSettingType;
+  status: ConfigItemStatus;
+  message: string | null;
+  policyId: number | null;
+  policyName: string | null;
+}
+
+export interface ConfigMachine {
+  agentId: number;
+  hostname: string;
+  siteId: number;
+  siteName: string;
+  monitoringType: string;
+  plat: string;
+  online: boolean;
+  status: ConfigMachineStatus;
+  lastAppliedAt: string | null;
+  lastAttemptAt: string | null;
+  error: string | null;
+  settings: ConfigMachineSetting[];
+}

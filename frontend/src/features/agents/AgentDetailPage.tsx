@@ -32,6 +32,7 @@ import {
   IconHistory,
   IconInfoCircle,
   IconLayoutKanban,
+  IconShieldCheckered,
   IconListDetails,
   IconLogs,
   IconPackage,
@@ -93,6 +94,7 @@ import { KeyCaptureTab } from './actions/KeyCaptureTab';
 import { CareTab } from '../care/CareTab';
 import { AgentProceduresTab } from '../procedures/AgentProceduresTab';
 import { AgentProjectsTab } from '../projects/AgentProjectsTab';
+import { AgentConfigPoliciesTab } from '../policies/config/AgentConfigPoliciesTab';
 import { CARE_NAME } from '../care/careFormat';
 import { LogsView } from '../logs/LogsView';
 import { SnmpCollectorCard } from '../snmp/SnmpCollectorCard';
@@ -195,6 +197,7 @@ function AgentDetailView({ agent }: { agent: AgentDetail }) {
     tabs.push(
       { value: 'servicos', label: 'Serviços', icon: IconServer, render: () => <LiveServicesTab agent={agent} canControl={canControl} /> },
       { value: 'inicializacao', label: 'Inicialização', icon: IconRocket, render: () => <StartupTab agent={agent} canControl={canControl} /> },
+      { value: 'politicas', label: 'Políticas (GPO)', icon: IconShieldCheckered, render: () => <AgentConfigPoliciesTab agentId={agent.id} /> },
       { value: 'eventlog', label: 'Event Log', icon: IconFileText, render: () => <EventLogTab agent={agent} /> },
       {
         value: 'registro',
