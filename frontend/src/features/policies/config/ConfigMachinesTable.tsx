@@ -38,10 +38,13 @@ export function SettingStatusBadge({ setting, showPolicy = false }: { setting: C
 interface Props {
   machines: ConfigMachine[] | undefined;
   loading: boolean;
+  /** Mostra o cliente de cada máquina (política global e relatório de todos os clientes). */
+  showClient?: boolean;
 }
 
 /** Máquinas no alvo da política, a situação geral e a de cada configuração. */
-export function ConfigMachinesTable({ machines, loading }: Props) {
+export function ConfigMachinesTable({ machines, loading, showClient = false }: Props) {
+  const columns = showClient ? 6 : 5;
   return (
     <Paper withBorder>
       <Table.ScrollContainer minWidth={760}>
@@ -49,6 +52,7 @@ export function ConfigMachinesTable({ machines, loading }: Props) {
           <Table.Thead>
             <Table.Tr>
               <Table.Th>Máquina</Table.Th>
+              {showClient && <Table.Th>Cliente</Table.Th>}
               <Table.Th>Setor</Table.Th>
               <Table.Th w={170}>Situação</Table.Th>
               <Table.Th w={150}>Última aplicação</Table.Th>
@@ -56,8 +60,8 @@ export function ConfigMachinesTable({ machines, loading }: Props) {
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {loading && <LoadingRows columns={5} />}
-            {!loading && machines?.length === 0 && <EmptyRow columns={5} message="Nenhuma máquina no alvo desta política." />}
+            {loading && <LoadingRows columns={columns} />}
+            {!loading && machines?.length === 0 && <EmptyRow columns={columns} message="Nenhuma máquina no alvo." />}
             {machines?.map((m) => (
               <Table.Tr key={m.agentId}>
                 <Table.Td>
@@ -69,7 +73,17 @@ export function ConfigMachinesTable({ machines, loading }: Props) {
                       {m.error}
                     </Text>
                   )}
+                  {m.exception && (
+                    <Text size="xs" c="dimmed">
+                      {m.exception}
+                    </Text>
+                  )}
                 </Table.Td>
+                {showClient && (
+                  <Table.Td>
+                    <Text size="sm">{m.clientName}</Text>
+                  </Table.Td>
+                )}
                 <Table.Td>
                   <Text size="sm">{m.siteName}</Text>
                 </Table.Td>

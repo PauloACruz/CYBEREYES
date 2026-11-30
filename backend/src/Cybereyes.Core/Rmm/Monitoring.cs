@@ -176,6 +176,7 @@ public static class AlertTypes
     public const string SnmpTrap = "snmp_trap";
     public const string WebAppDown = "webapp_down";
     public const string WebAppSsl = "webapp_ssl";
+    public const string ConfigPolicy = "config_policy";
 }
 
 public sealed class Alert

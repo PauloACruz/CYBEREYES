@@ -21,6 +21,7 @@ export const PATHS = {
   policyAssignments: '/politicas/atribuicoes',
   configPolicies: '/politicas/configuracao',
   newConfigPolicy: '/politicas/configuracao/nova',
+  configCompliance: '/politicas/conformidade',
   tickets: '/chamados',
   inventory: '/inventario',
   people: '/inventario/pessoas',

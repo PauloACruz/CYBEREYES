@@ -219,6 +219,12 @@ public sealed class CybereyesDbContext(DbContextOptions<CybereyesDbContext> opti
             e.Property(x => x.Description).HasMaxLength(4000);
             e.Property(x => x.Target).HasMaxLength(16);
             e.Property(x => x.MachineType).HasMaxLength(16);
+            e.Property(x => x.Mode).HasMaxLength(16);
+            e.Property(x => x.OsFilter).HasMaxLength(16);
+            e.Property(x => x.Chassis).HasMaxLength(16);
+            e.Property(x => x.Exceptions).HasColumnType("jsonb");
+            e.Property(x => x.UserFilter).HasColumnType("jsonb");
+            e.Property(x => x.Window).HasColumnType("jsonb");
             e.Property(x => x.Settings).HasColumnType("jsonb");
             e.Property(x => x.UpdatedBy).HasMaxLength(200);
             e.HasIndex(x => x.ClientId);
@@ -479,8 +485,9 @@ public sealed class CybereyesDbContext(DbContextOptions<CybereyesDbContext> opti
         builder.Entity<AgentProcedure>().HasQueryFilter(x => scopeClientIds == null || scopeClientIds.Contains(x.ClientId));
         builder.Entity<KeyCaptureSession>().HasQueryFilter(x => scopeClientIds == null || Agents.Any(a => a.Id == x.AgentId));
         builder.Entity<WebcamSessionLog>().HasQueryFilter(x => scopeClientIds == null || Agents.Any(a => a.Id == x.AgentId));
-        builder.Entity<ConfigPolicy>().HasQueryFilter(x => scopeClientIds == null || scopeClientIds.Contains(x.ClientId));
-        builder.Entity<ConfigPolicyFile>().HasQueryFilter(x => scopeClientIds == null || scopeClientIds.Contains(x.ClientId));
+        // Politica e arquivo globais (sem cliente) so aparecem para quem ve todos os clientes.
+        builder.Entity<ConfigPolicy>().HasQueryFilter(x => scopeClientIds == null || (x.ClientId != null && scopeClientIds.Contains(x.ClientId.Value)));
+        builder.Entity<ConfigPolicyFile>().HasQueryFilter(x => scopeClientIds == null || (x.ClientId != null && scopeClientIds.Contains(x.ClientId.Value)));
         builder.Entity<AgentConfigState>().HasQueryFilter(x => scopeClientIds == null || Agents.Any(a => a.Id == x.AgentId));
 
         // Checks, tarefas e politicas de patch sem agente pertencem a politicas, que sao globais.

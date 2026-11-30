@@ -21,13 +21,17 @@ import { useMutation } from '@tanstack/react-query';
 import { configPoliciesApi } from '../../../api/configPolicies';
 import type { ConfigSettingType } from '../../../api/types';
 import { RESTRICTION_OPTIONS, TIME_ZONES, WALLPAPER_STYLE_OPTIONS } from './configCatalog';
+import { SettingFieldsMore } from './SettingFieldsMore';
 
 type Config = Record<string, unknown>;
 
 interface Props {
   type: ConfigSettingType;
   config: Config;
+  /** Cliente da política (nulo = global). */
   clientId: number | null;
+  /** Política global: a imagem vai para o cliente nulo (todos). */
+  global?: boolean;
   /** Erros do servidor por campo da configuração (ex.: value, path). */
   errors: Record<string, string>;
   /** Nome do arquivo já enviado (para a imagem escolhida antes). */
@@ -39,7 +43,7 @@ const str = (v: unknown): string => (typeof v === 'string' ? v : typeof v === 'n
 const num = (v: unknown): number | string => (typeof v === 'number' ? v : '');
 
 /** Campos de uma configuração da política, conforme o tipo. */
-export function SettingFields({ type, config, clientId, errors, fileName, onChange }: Props) {
+export function SettingFields({ type, config, clientId, global = false, errors, fileName, onChange }: Props) {
   const set = (field: string, value: unknown) => onChange({ ...config, [field]: value });
   const err = (field: string) => errors[field];
 
@@ -47,7 +51,7 @@ export function SettingFields({ type, config, clientId, errors, fileName, onChan
     case 'wallpaper':
       return (
         <Stack gap="sm">
-          <ImageField clientId={clientId} fileId={config.fileId as number | null} fileName={fileName} error={err('fileId')} onChange={(id) => set('fileId', id)} />
+          <ImageField clientId={clientId} global={global} fileId={config.fileId as number | null} fileName={fileName} error={err('fileId')} onChange={(id) => set('fileId', id)} />
           <Select
             label="Ajuste da imagem"
             data={WALLPAPER_STYLE_OPTIONS}
@@ -59,7 +63,7 @@ export function SettingFields({ type, config, clientId, errors, fileName, onChan
         </Stack>
       );
     case 'lockscreen':
-      return <ImageField clientId={clientId} fileId={config.fileId as number | null} fileName={fileName} error={err('fileId')} onChange={(id) => set('fileId', id)} />;
+      return <ImageField clientId={clientId} global={global} fileId={config.fileId as number | null} fileName={fileName} error={err('fileId')} onChange={(id) => set('fileId', id)} />;
     case 'inactivitylock':
       return (
         <NumberInput
@@ -259,12 +263,13 @@ export function SettingFields({ type, config, clientId, errors, fileName, onChan
         </Stack>
       );
     default:
-      return null;
+      return <SettingFieldsMore type={type} config={config} errors={errors} onChange={onChange} />;
   }
 }
 
 interface ImageFieldProps {
   clientId: number | null;
+  global: boolean;
   fileId: number | null;
   fileName?: string;
   error?: string;
@@ -272,12 +277,13 @@ interface ImageFieldProps {
 }
 
 /** Envia a imagem (PNG ou JPEG, até 10 MB) para o cliente da política e mostra a prévia. */
-function ImageField({ clientId, fileId, fileName, error, onChange }: ImageFieldProps) {
+function ImageField({ clientId, global, fileId, fileName, error, onChange }: ImageFieldProps) {
+  const ready = clientId !== null || global;
   const [name, setName] = useState(fileName);
   const upload = useMutation({
     mutationFn: (file: File) => {
-      if (clientId === null) throw new Error('Escolha o cliente antes de enviar a imagem');
-      return configPoliciesApi.upload(clientId, file);
+      if (!ready) throw new Error('Escolha o cliente antes de enviar a imagem');
+      return configPoliciesApi.upload(global ? null : clientId, file);
     },
     onSuccess: (f) => {
       setName(f.fileName);
@@ -289,13 +295,13 @@ function ImageField({ clientId, fileId, fileName, error, onChange }: ImageFieldP
       <Group gap="sm" align="center">
         <FileButton onChange={(f) => f && upload.mutate(f)} accept="image/png,image/jpeg">
           {(props) => (
-            <Button {...props} variant="light" leftSection={<IconPhotoUp size={16} />} loading={upload.isPending} disabled={!clientId}>
+            <Button {...props} variant="light" leftSection={<IconPhotoUp size={16} />} loading={upload.isPending} disabled={!ready}>
               {fileId ? 'Trocar imagem' : 'Enviar imagem'}
             </Button>
           )}
         </FileButton>
         <Text size="sm" c={fileId ? undefined : 'dimmed'}>
-          {fileId ? (name ?? 'Imagem enviada') : clientId ? 'PNG ou JPEG, até 10 MB' : 'Escolha o cliente antes'}
+          {fileId ? (name ?? 'Imagem enviada') : ready ? 'PNG ou JPEG, até 10 MB' : 'Escolha o cliente antes'}
         </Text>
       </Group>
       {fileId && <Image src={configPoliciesApi.fileUrl(fileId)} alt="Prévia da imagem" h={120} w="auto" fit="contain" radius="sm" />}

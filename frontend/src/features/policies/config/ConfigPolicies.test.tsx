@@ -34,12 +34,18 @@ function detail(overrides: Partial<ConfigPolicyDetail> = {}): ConfigPolicyDetail
     name: 'Padrão da clínica',
     description: '',
     enabled: true,
+    mode: 'enforce',
     priority: 0,
     target: 'selection',
     machineType: 'all',
+    osFilter: 'all',
+    chassis: 'all',
     siteIds: [30],
     agentIds: [],
-    excludedAgentIds: [],
+    exceptions: [],
+    userFilter: { mode: 'all', accounts: [], excludeAdmins: false },
+    window: null,
+    alertOnFailure: false,
     settings: [{ id: 'a1', type: 'wallpaper', config: { fileId: 5, style: 'fill' } }],
     files: [{ id: 5, fileName: 'logo.png', contentType: 'image/png', size: 68 }],
     revision: 1,
@@ -59,14 +65,20 @@ describe('políticas de configuração', () => {
       name: 'Padrão da clínica',
       description: 'Papel de parede e USB',
       enabled: true,
+      mode: 'audit',
       priority: 5,
       target: 'selection',
       machineType: 'workstation',
+      osFilter: 'all',
+      chassis: 'all',
       siteCount: 1,
       agentCount: 2,
-      excludedCount: 1,
+      exceptionCount: 1,
+      hasWindow: false,
+      hasUserFilter: false,
+      alertOnFailure: false,
       settingTypes: ['wallpaper', 'usbstorage'],
-      machines: { total: 3, ok: 1, pending: 1, partial: 0, error: 1, offline: 1, unsupported: 0 },
+      machines: { total: 4, ok: 1, pending: 1, partial: 0, error: 1, offline: 1, unsupported: 0, noncompliant: 1, excepted: 0 },
       updatedAt: '2026-11-30T12:00:00Z',
       updatedBy: 'Maria Silva',
     };
@@ -74,7 +86,9 @@ describe('políticas de configuração', () => {
     renderApp('/politicas/configuracao');
 
     expect(await screen.findByRole('link', { name: 'Padrão da clínica' })).toHaveAttribute('href', '/politicas/configuracao/12');
-    expect(screen.getByText('1 setor(es) e 2 máquina(s) (estações), exceto 1')).toBeInTheDocument();
+    expect(screen.getByText('1 setor(es) e 2 máquina(s) (estações), 1 exceção(ões)')).toBeInTheDocument();
+    expect(screen.getByText('Só auditar')).toBeInTheDocument();
+    expect(screen.getByText('1 fora do padrão')).toBeInTheDocument();
     expect(screen.getByText('Papel de parede')).toBeInTheDocument();
     expect(screen.getByText('Armazenamento USB')).toBeInTheDocument();
     expect(screen.getByText('1 em dia')).toBeInTheDocument();
@@ -124,6 +138,7 @@ describe('políticas de configuração', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/politicas/configuracao/12'));
     expect(saved).toMatchObject({
       clientId: 3,
+      mode: 'audit',
       name: 'Padrão da clínica',
       target: 'selection',
       siteIds: [30],
@@ -137,6 +152,8 @@ describe('políticas de configuração', () => {
       {
         agentId: 7,
         hostname: 'PC-RECEPCAO',
+        clientId: 3,
+        clientName: 'Clínica Central',
         siteId: 30,
         siteName: 'Recepção',
         monitoringType: 'workstation',
@@ -146,6 +163,7 @@ describe('políticas de configuração', () => {
         lastAppliedAt: '2026-11-30T12:05:00Z',
         lastAttemptAt: '2026-11-30T12:05:00Z',
         error: null,
+        exception: null,
         settings: [
           { key: 'wallpaper', type: 'wallpaper', status: 'applied', message: null, policyId: 12, policyName: 'Padrão da clínica' },
           { key: 'lockscreen', type: 'lockscreen', status: 'unsupported', message: 'O Windows Home não aceita.', policyId: 12, policyName: 'Padrão da clínica' },
@@ -182,5 +200,77 @@ describe('políticas de configuração', () => {
     expect(within(row).getByText('Parcial')).toBeInTheDocument();
     expect(within(row).getByText('Papel de parede')).toBeInTheDocument();
     expect(within(row).getByText('Tela de bloqueio')).toBeInTheDocument();
+  });
+
+  it('nova política nasce em só auditar, e a conta de suporte não mostra a senha guardada', async () => {
+    mockFetch({
+      'GET /api/auth/me': me,
+      'GET /api/clients': clients,
+      'GET /api/config-policies/options': options,
+      'GET /api/config-policies/12': () =>
+        json(
+          detail({
+            mode: 'audit',
+            settings: [
+              {
+                id: 'a1',
+                type: 'supportaccount',
+                config: { name: 'suporte', fullName: 'Suporte TI', admin: true, hidden: true, revoke: 'disable', hasPassword: true, passwordChangedAt: '2026-11-30T12:00:00Z' },
+              },
+            ],
+            files: [],
+          }),
+        ),
+      'GET /api/config-policies/12/machines': () => json([]),
+    });
+    renderApp('/politicas/configuracao/12');
+
+    expect(await screen.findByRole('radio', { name: 'Só auditar' })).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Conferir agora' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Nova senha')).toHaveValue('');
+    expect(screen.getByText(/em branco mantém/)).toBeInTheDocument();
+  });
+
+  it('mostra a conformidade por cliente e as máquinas do cliente escolhido', async () => {
+    mockFetch({
+      'GET /api/auth/me': me,
+      'GET /api/clients': clients,
+      'GET /api/config-policies/compliance': (_init, url) =>
+        json({
+          clients: [{ clientId: 3, clientName: 'Clínica Central', total: 4, ok: 3, noncompliant: 1, partial: 0, error: 0, pending: 0, offline: 1 }],
+          machines:
+            url.searchParams.get('clientId') === '3'
+              ? [
+                  {
+                    agentId: 7,
+                    hostname: 'PC-RECEPCAO',
+                    clientId: 3,
+                    clientName: 'Clínica Central',
+                    siteId: 30,
+                    siteName: 'Recepção',
+                    monitoringType: 'workstation',
+                    plat: 'windows',
+                    online: true,
+                    status: 'noncompliant',
+                    lastAppliedAt: null,
+                    lastAttemptAt: '2026-11-30T12:05:00Z',
+                    error: null,
+                    exception: null,
+                    settings: [{ key: 'usbstorage', type: 'usbstorage', status: 'noncompliant', message: null, policyId: 12, policyName: 'Base' }],
+                  },
+                ]
+              : [],
+        }),
+    });
+    renderApp('/politicas/conformidade');
+    const user = userEvent.setup();
+
+    expect(await screen.findByText('75%')).toBeInTheDocument();
+    expect(screen.getByText('1 fora do padrão')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Exportar CSV' })).toHaveAttribute('href', '/api/config-policies/compliance.csv');
+    await user.click(screen.getByRole('button', { name: 'Clínica Central' }));
+    const row = (await screen.findByRole('link', { name: 'PC-RECEPCAO' })).closest('tr')!;
+    expect(within(row).getByText('Fora do padrão')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Exportar CSV' })).toHaveAttribute('href', '/api/config-policies/compliance.csv?clientId=3');
   });
 });

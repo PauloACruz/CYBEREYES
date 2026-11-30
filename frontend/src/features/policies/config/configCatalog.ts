@@ -1,14 +1,14 @@
 import type { ConfigItemStatus, ConfigMachineStatus, ConfigSettingType } from '../../../api/types';
 
-export type ConfigCategory = 'Aparência' | 'Segurança' | 'Sistema' | 'Navegadores';
+export type ConfigCategory = 'Aparência' | 'Usuário' | 'Contas e acesso' | 'Segurança' | 'Proteção contra ameaças' | 'Sistema' | 'Navegadores';
 
 export interface ConfigSettingInfo {
   type: ConfigSettingType;
   label: string;
   category: ConfigCategory;
   description: string;
-  /** Onde a configuração age: na máquina ou no perfil de cada usuário. */
-  scope: 'Máquina' | 'Usuários' | 'Máquina e usuários';
+  /** Onde a configuração age: na máquina, no perfil de cada usuário ou na sessão de quem entra (tarefa de logon). */
+  scope: 'Máquina' | 'Usuários' | 'Máquina e usuários' | 'Sessão do usuário';
   /** Pode aparecer mais de uma vez na política (atalhos, valores de registro). */
   multiple?: boolean;
   /** O que acontece quando a configuração sai das políticas. */
@@ -163,9 +163,196 @@ export const CONFIG_CATALOG: ConfigSettingInfo[] = [
     note: 'A página inicial só é aceita em máquinas no domínio ou no Entra ID; o bloqueio de sites e o gerenciador de senhas valem sempre.',
     defaults: () => ({ browsers: ['edge', 'chrome'], homepage: '', blockedUrls: [], disablePasswordManager: false }),
   },
+  {
+    type: 'networkdrive',
+    label: 'Unidade de rede',
+    category: 'Usuário',
+    description: 'Mapeia uma pasta compartilhada numa letra (ex.: S: → \\\\servidor\\setor) quando o usuário entra, com as credenciais dele.',
+    scope: 'Sessão do usuário',
+    multiple: true,
+    revert: 'A unidade é desconectada no próximo logon.',
+    note: 'Roda pela tarefa de logon do Cybereyes; vale a partir do próximo logon de cada usuário.',
+    defaults: () => ({ letter: 'S', path: '', label: '' }),
+  },
+  {
+    type: 'printer',
+    label: 'Impressora',
+    category: 'Usuário',
+    description: 'Instala uma impressora compartilhada (\\\\servidor\\fila) para todos os usuários, ou uma impressora de rede por IP com o driver já instalado, e pode deixá-la como padrão.',
+    scope: 'Máquina e usuários',
+    multiple: true,
+    revert: 'A impressora é removida.',
+    note: 'A impressora padrão é definida no logon de cada usuário.',
+    defaults: () => ({ kind: 'shared', path: '', name: '', address: '', driver: '', isDefault: false }),
+  },
+  {
+    type: 'regional',
+    label: 'Idioma, teclado e formato',
+    category: 'Usuário',
+    description: 'Idioma de exibição, layout de teclado (ex.: ABNT2), formato de data e número e país de cada usuário.',
+    scope: 'Sessão do usuário',
+    revert: 'Os valores ficam como estão.',
+    note: 'Vale a partir do próximo logon; o idioma precisa estar instalado no Windows.',
+    defaults: () => ({ language: 'pt-BR', keyboard: '0416:00010416', format: 'pt-BR', geoId: 32 }),
+  },
+  {
+    type: 'browseritems',
+    label: 'Favoritos e extensões do navegador',
+    category: 'Usuário',
+    description: 'Favoritos gerenciados numa pasta (ex.: Empresa) e extensões obrigatórias ou bloqueadas no Edge e no Chrome.',
+    scope: 'Máquina',
+    revert: 'Os favoritos e as regras de extensões são retirados.',
+    note: 'O id da extensão é o da loja de cada navegador; use * para bloquear todas.',
+    defaults: () => ({ browsers: ['edge', 'chrome'], folder: 'Empresa', bookmarks: [{ name: '', url: '' }], forcedExtensions: [], blockedExtensions: [] }),
+  },
+  {
+    type: 'windowsfeatures',
+    label: 'Recursos do Windows desligados',
+    category: 'Usuário',
+    description: 'Desliga widgets e notícias, Copilot, Game Bar, sugestões e propagandas do Windows e a pesquisa na web pelo Menu Iniciar.',
+    scope: 'Máquina e usuários',
+    revert: 'Os recursos voltam ao padrão.',
+    note: 'Parte das sugestões só é bloqueada no Windows Enterprise e Education.',
+    defaults: () => ({ widgets: true, copilot: true, gameBar: false, suggestions: true, webSearch: true }),
+  },
+  {
+    type: 'desktopicons',
+    label: 'Ícones da área de trabalho',
+    category: 'Usuário',
+    description: 'Mostra ou esconde Este Computador, a pasta do usuário, Rede, Painel de Controle e Lixeira.',
+    scope: 'Usuários',
+    revert: 'Cada usuário volta a escolher.',
+    defaults: () => ({ computer: 'show', userFiles: null, network: null, controlPanel: null, recycleBin: 'show' }),
+  },
+  {
+    type: 'supportaccount',
+    label: 'Conta de suporte',
+    category: 'Contas e acesso',
+    description: 'Cria e mantém uma conta local com senha fixa (guardada criptografada no cofre do console). Ao trocar a senha aqui, as máquinas recebem a nova sozinhas.',
+    scope: 'Máquina',
+    multiple: true,
+    revert: 'A conta é desativada ou apagada, como escolhido.',
+    note: 'A senha nunca volta para a tela e vai para a máquina por variável de ambiente, fora do arquivo do script.',
+    defaults: () => ({ name: 'suporte', fullName: 'Suporte TI', password: '', admin: true, hidden: true, revoke: 'disable' }),
+  },
+  {
+    type: 'localadmins',
+    label: 'Administradores locais',
+    category: 'Contas e acesso',
+    description: 'Garante as contas da lista no grupo Administradores e, se quiser, tira as contas locais que não estão nela.',
+    scope: 'Máquina',
+    revert: 'O grupo fica como está.',
+    note: 'O Administrador interno, as contas de suporte das políticas e as contas de domínio nunca são removidos.',
+    defaults: () => ({ mode: 'add', members: [] }),
+  },
+  {
+    type: 'builtinaccounts',
+    label: 'Contas internas do Windows',
+    category: 'Contas e acesso',
+    description: 'Desativa a conta Convidado e renomeia ou desativa a conta Administrador interna.',
+    scope: 'Máquina',
+    revert: 'As contas ficam como estão.',
+    note: 'O Administrador só é desativado se houver outro administrador local ativo (crie a conta de suporte antes).',
+    defaults: () => ({ disableGuest: true, renameAdministrator: '', disableAdministrator: false }),
+  },
+  {
+    type: 'microsoftaccount',
+    label: 'Contas Microsoft',
+    category: 'Contas e acesso',
+    description: 'Impede adicionar contas Microsoft (pessoais) ou bloqueia também o logon com elas.',
+    scope: 'Máquina',
+    revert: 'As contas Microsoft voltam a ser aceitas.',
+    note: 'Cuidado com “bloquear”: quem hoje entra com conta Microsoft deixa de conseguir entrar.',
+    defaults: () => ({ mode: 'noadd' }),
+  },
+  {
+    type: 'logonscreen',
+    label: 'Tela de logon',
+    category: 'Contas e acesso',
+    description: 'Exige Ctrl+Alt+Del para entrar e esconde o último usuário que entrou.',
+    scope: 'Máquina',
+    revert: 'A tela de logon volta ao padrão.',
+    defaults: () => ({ requireCtrlAltDel: true, hideLastUser: true }),
+  },
+  {
+    type: 'uac',
+    label: 'Controle de Conta de Usuário (UAC)',
+    category: 'Contas e acesso',
+    description: 'Mantém o UAC ligado, no nível padrão ou sempre notificando.',
+    scope: 'Máquina',
+    revert: 'O UAC fica como está.',
+    note: 'Se o UAC estava desligado, vale depois de reiniciar.',
+    defaults: () => ({ level: 'default' }),
+  },
+  {
+    type: 'screensaver',
+    label: 'Proteção de tela com senha',
+    category: 'Contas e acesso',
+    description: 'Liga a proteção de tela depois de alguns minutos e pede a senha para voltar.',
+    scope: 'Usuários',
+    revert: 'Cada usuário volta a escolher.',
+    defaults: () => ({ minutes: 10 }),
+  },
+  {
+    type: 'defenderadvanced',
+    label: 'Defender avançado',
+    category: 'Proteção contra ameaças',
+    description: 'Proteção contra ransomware nas pastas protegidas, proteção de rede, regras de redução de ataque (ASR), verificação agendada e exclusões.',
+    scope: 'Máquina',
+    revert: 'As proteções e regras desta política são desligadas e as exclusões dela, retiradas.',
+    note: 'Comece as regras no modo “só registrar” para ver o que seria bloqueado. Com outro antivírus ativo, aparece como não suportada.',
+    defaults: () => ({
+      controlledFolders: 'audit',
+      networkProtection: 'audit',
+      asrMode: 'audit',
+      asrGroups: ['standard', 'office', 'scripts'],
+      scanDay: null,
+      scanHour: 12,
+      scanType: 'quick',
+      exclusions: [],
+    }),
+  },
+  {
+    type: 'smartscreen',
+    label: 'SmartScreen',
+    category: 'Proteção contra ameaças',
+    description: 'Liga o SmartScreen do Windows (e do Edge) para avisar ou bloquear programas e sites perigosos.',
+    scope: 'Máquina',
+    revert: 'O SmartScreen volta ao padrão.',
+    defaults: () => ({ level: 'warn', edge: true }),
+  },
+  {
+    type: 'officemacros',
+    label: 'Macros do Office',
+    category: 'Proteção contra ameaças',
+    description: 'Bloqueia macros em arquivos vindos da internet e define o nível de macros (só assinadas ou nenhuma) no Word, Excel, PowerPoint, Access, Visio e Publisher.',
+    scope: 'Usuários',
+    revert: 'Os níveis de macro voltam ao padrão.',
+    note: 'Office 2016 em diante (inclusive Microsoft 365).',
+    defaults: () => ({ blockInternet: true, level: 'default' }),
+  },
+  {
+    type: 'blockedapps',
+    label: 'Programas proibidos',
+    category: 'Proteção contra ameaças',
+    description: 'Impede abrir programas pelo nome do arquivo (ex.: jogo.exe) pelo Explorer e pelo Menu Iniciar.',
+    scope: 'Usuários',
+    revert: 'Os programas voltam a abrir.',
+    note: 'Não bloqueia quem chama o programa pelo Prompt ou por outro programa; combine com “Restrições do usuário”.',
+    defaults: () => ({ names: [] }),
+  },
+  {
+    type: 'powershellv2',
+    label: 'PowerShell 2.0 removido',
+    category: 'Proteção contra ameaças',
+    description: 'Remove o PowerShell 2.0, usado por ataques para fugir do registro de comandos.',
+    scope: 'Máquina',
+    revert: 'Nada é reinstalado.',
+    defaults: () => ({}),
+  },
 ];
 
-export const CONFIG_CATEGORIES: ConfigCategory[] = ['Aparência', 'Segurança', 'Sistema', 'Navegadores'];
+export const CONFIG_CATEGORIES: ConfigCategory[] = ['Aparência', 'Usuário', 'Contas e acesso', 'Segurança', 'Proteção contra ameaças', 'Sistema', 'Navegadores'];
 
 export function settingInfo(type: ConfigSettingType): ConfigSettingInfo {
   return CONFIG_CATALOG.find((s) => s.type === type) as ConfigSettingInfo;
@@ -253,6 +440,20 @@ export function settingSummary(type: ConfigSettingType, c: Record<string, unknow
       if (c.disablePasswordManager) parts.push('sem gerenciador de senhas');
       return parts.join(', ');
     }
+    case 'networkdrive':
+      return `${text(c.letter)}: → ${text(c.path)}`;
+    case 'printer':
+      return c.kind === 'ip' ? `${text(c.name)} (${text(c.address)})` : text(c.path);
+    case 'regional':
+      return [text(c.language), text(c.format)].filter(Boolean).join(', ');
+    case 'supportaccount':
+      return `${text(c.name)}${c.admin ? ' (administrador)' : ''}`;
+    case 'localadmins':
+      return c.mode === 'enforce' ? 'Só as contas da lista' : 'Garante as contas da lista';
+    case 'screensaver':
+      return `${Number(c.minutes)} min`;
+    case 'blockedapps':
+      return Array.isArray(c.names) ? (c.names as string[]).join(', ') : '';
     default:
       return '';
   }
@@ -266,6 +467,9 @@ export const ITEM_STATUS: Record<ConfigItemStatus, { label: string; color: strin
   error: { label: 'Erro', color: 'red' },
   unsupported: { label: 'Não suportada', color: 'gray' },
   overridden: { label: 'Sobreposta', color: 'violet' },
+  noncompliant: { label: 'Fora do padrão', color: 'orange' },
+  notapplicable: { label: 'Não se aplica', color: 'gray' },
+  waiting: { label: 'Aguardando a janela', color: 'blue' },
 };
 
 export const MACHINE_STATUS: Record<ConfigMachineStatus, { label: string; color: string }> = {
@@ -275,4 +479,40 @@ export const MACHINE_STATUS: Record<ConfigMachineStatus, { label: string; color:
   pending: { label: 'Pendente', color: 'yellow' },
   none: { label: 'Sem configurações', color: 'gray' },
   unsupported: { label: 'Só Windows', color: 'gray' },
+  noncompliant: { label: 'Fora do padrão', color: 'orange' },
+  excepted: { label: 'Exceção', color: 'gray' },
 };
+
+export const ASR_GROUPS = [
+  { value: 'standard', label: 'Proteção padrão (credenciais do LSASS, drivers vulneráveis, persistência por WMI)' },
+  { value: 'office', label: 'Office e leitor de PDF (processos filhos, código injetado, macros com chamadas do Windows)' },
+  { value: 'scripts', label: 'Scripts ofuscados ou que baixam executáveis' },
+  { value: 'usb', label: 'Programas sem assinatura vindos de USB' },
+  { value: 'ransomware', label: 'Proteção avançada contra ransomware' },
+];
+
+export const FEATURE_OPTIONS = [
+  { value: 'widgets', label: 'Widgets e notícias' },
+  { value: 'copilot', label: 'Copilot' },
+  { value: 'gameBar', label: 'Game Bar e gravação de jogos' },
+  { value: 'suggestions', label: 'Sugestões, dicas e apps instalados sozinhos' },
+  { value: 'webSearch', label: 'Pesquisa na web pelo Menu Iniciar' },
+];
+
+export const DESKTOP_ICONS = [
+  { value: 'computer', label: 'Este Computador' },
+  { value: 'userFiles', label: 'Pasta do usuário' },
+  { value: 'network', label: 'Rede' },
+  { value: 'controlPanel', label: 'Painel de Controle' },
+  { value: 'recycleBin', label: 'Lixeira' },
+];
+
+export const KEYBOARDS = [
+  { value: '0416:00010416', label: 'Português (Brasil ABNT2)' },
+  { value: '0416:00000416', label: 'Português (Brasil ABNT)' },
+  { value: '0409:00000409', label: 'Estados Unidos' },
+  { value: '0409:00020409', label: 'Estados Unidos (internacional)' },
+  { value: '0816:00000816', label: 'Português (Portugal)' },
+];
+
+export const WEEK_DAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
